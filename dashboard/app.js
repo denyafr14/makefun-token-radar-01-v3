@@ -16,7 +16,11 @@ const money = (n) => {
   if (a >= 1e3) return '$' + (n / 1e3).toFixed(1) + 'K';
   return '$' + Math.round(n);
 };
-const pct = (x) => x === null || x === undefined ? '—' : (x >= 0 ? '+' : '') + x.toFixed(1) + '%';
+const pct = (x) => {
+  if (x === null || x === undefined) return '—';
+  const v = Math.abs(x) < 0.05 ? 0 : x;
+  return (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
+};
 const cls = (x) => x === null ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
 const ageStr = (d) => d === null ? '—' : d >= 365 ? (d / 365).toFixed(1) + 'y' : Math.round(d) + 'd';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -28,7 +32,15 @@ function filtered() {
 }
 function sorted(rows) {
   const k = sortKey, d = sortDir;
-  const val = (r) => k === 'name' ? r.name : k === 'category' ? (r.category || '') : k === 'chains' ? (r.chains[0] || '') : k === 'growth' ? (r.change_7d ?? -999) : k === 'age' ? (r.age_days ?? -1) : r[k];
+  // The table's sort keys are display names; the row fields are the data names.
+  const KEYMAP = { implied: 'implied_value_usd', tvl: 'tvl_usd', growth: 'change_7d', multiple: 'multiple', growthMult: 'growth_multiplier', maturityMult: 'maturity_multiplier', age: 'age_days' };
+  const val = (r) => {
+    if (k === 'name') return r.name;
+    if (k === 'category') return r.category || '';
+    if (k === 'chains') return r.chains[0] || '';
+    const v = r[KEYMAP[k] || k];
+    return typeof v === 'number' ? v : -1;
+  };
   return [...rows].sort((a, b) => {
     const x = val(a), y = val(b);
     const c = typeof x === 'string' ? x.localeCompare(y) : x - y;

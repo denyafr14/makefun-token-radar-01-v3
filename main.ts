@@ -554,7 +554,6 @@ function buildBoard(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
     }
     chosen.push(p);
   }
-  void index;
 
   const scored = chosen.map((p) => {
     const { multiple, source, peerCount } = multipleFor(p.category, byCategory, byGroup, globalMedian, peers.peers.length);
