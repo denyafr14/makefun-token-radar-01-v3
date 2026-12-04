@@ -80,7 +80,7 @@ function filtered() {
 function sorted(rows) {
   const k = sortKey, d = sortDir;
   // The table's sort keys are display names; the row fields are the data names.
-  const KEYMAP = { implied: 'implied_value_usd', tvl: 'tvl_usd', growth: 'change_7d', multiple: 'multiple', growthMult: 'growth_multiplier', maturityMult: 'maturity_multiplier', age: 'age_days' };
+  const KEYMAP = { implied: 'implied_value_usd', tvl: 'tvl_usd', growth: 'change_7d', multiple: 'multiple', confidence: 'confidence_rank', farmcost: 'farm_cost_usd', age: 'age_days' };
   const val = (r) => {
     if (k === 'name') return r.name;
     if (k === 'category') return r.category || '';
@@ -95,22 +95,24 @@ function sorted(rows) {
   });
 }
 const COLS = {
-  board: [['rank', '#'], ['name', 'Protocol'], ['category', 'Category'], ['chains', 'Chain'], ['tvl', 'TVL'], ['growth', '7d'], ['implied', 'Implied value'], ['multiple', 'Multiple'], ['growthMult', 'G'], ['maturityMult', 'Y'], ['age', 'Age']],
+  board: [['rank', '#'], ['name', 'Protocol'], ['category', 'Category'], ['chains', 'Chain'], ['tvl', 'TVL'], ['growth', '7d'], ['implied', 'Implied value'], ['multiple', 'Multiple'], ['confidence', 'Confidence'], ['farmcost', 'Farm cost'], ['age', 'Age']],
   live: [['name', 'Protocol'], ['category', 'Category'], ['chains', 'Chain'], ['tvl', 'TVL'], ['mcap', 'Mcap'], ['volume', 'Vol 24h'], ['fdv', 'FDV'], ['chg7d', '7d'], ['chg30d', '30d']],
   excluded: [['name', 'Protocol'], ['category', 'Category'], ['tvl', 'TVL'], ['reason', 'Not a launch candidate']],
 };
+const NUM_COLS = ['tvl', 'growth', 'implied', 'multiple', 'farmcost', 'age', 'mcap', 'volume', 'fdv', 'chg7d', 'chg30d'];
+const WRAP_COLS = ['name', 'category'];
 function cell(r, k) {
   switch (k) {
     case 'rank': return r.rank;
-    case 'name': return '<b>' + esc(r.name) + '</b><br><span style="color:var(--muted);font-size:12px">' + esc(r.slug) + '</span>';
+    case 'name': return '<b>' + esc(r.name) + '</b><br><span style="color:var(--muted);font-size:12px">' + esc(r.slug) + '</span>' + (r.unlikely_reason ? '<br><span class="badge unlikely">unlikely to launch</span>' : '');
     case 'category': return esc(r.category || '—');
     case 'chains': return esc((r.chains || [])[0] || '—');
     case 'tvl': return money(r.tvl_usd);
     case 'growth': return '<span class="' + cls(r.change_7d) + '">' + pct(r.change_7d) + '</span>';
     case 'implied': return '<b>' + money(r.implied_value_usd) + '</b>';
     case 'multiple': return r.multiple.toFixed(3) + ' <span style="color:var(--muted);font-size:11px">' + esc(r.multiple_source) + '</span>';
-    case 'growthMult': return r.growth_multiplier.toFixed(2);
-    case 'maturityMult': return r.maturity_multiplier.toFixed(2);
+    case 'confidence': return '<span class="badge conf-' + r.confidence.toLowerCase() + '">' + r.confidence + '</span>' + (r.confidence_discount < 1 ? ' <span class="disc">×0.5</span>' : '');
+    case 'farmcost': return money(r.farm.cost_usd);
     case 'age': return ageStr(r.age_days);
     case 'mcap': return money(r.mcap_usd);
     case 'volume': return money(r.volume24h);
@@ -123,13 +125,13 @@ function cell(r, k) {
 }
 function renderTable() {
   const cols = COLS[view];
-  document.querySelector('#board thead tr').innerHTML = cols.map(([k, label]) => '<th data-k="' + k + '"' + (['tvl', 'growth', 'implied', 'multiple', 'growthMult', 'maturityMult', 'age', 'mcap', 'volume', 'fdv', 'chg7d', 'chg30d'].includes(k) ? ' class="num"' : '') + '>' + label + '</th>').join('');
+  document.querySelector('#board thead tr').innerHTML = cols.map(([k, label]) => '<th data-k="' + k + '"' + (NUM_COLS.includes(k) ? ' class="num"' : '') + '>' + label + '</th>').join('');
   let rows;
   if (view === 'board') rows = sorted(filtered());
   else if (view === 'live') rows = R.live;
-  else rows = R.excluded;
-  $('rows').innerHTML = rows.map((r) => '<tr data-slug="' + esc(r.slug) + '" class="' + (r.slug === selected ? 'sel' : '') + '">' + cols.map(([k]) => '<td class="' + (['tvl', 'growth', 'implied', 'multiple', 'growthMult', 'maturityMult', 'age', 'mcap', 'volume', 'fdv', 'chg7d', 'chg30d'].includes(k) ? 'num' : '') + '">' + cell(r, k) + '</td>').join('') + '</tr>').join('');
-  $('count').textContent = rows.length + (view === 'board' ? ' of ' + R.board_size + ' ranked protocols' : view === 'live' ? ' tokened protocols by market cap' : ' ranked-out protocols shown apart');
+  else rows = R.excluded.concat((R.flagged || []).map((f) => ({ slug: f.slug, name: f.name, category: f.category, tvl_usd: f.tvl_usd, reason: 'Unlikely to launch a token — ' + f.reason + ' (still ranked #' + f.rank + ', value halved ×0.5)' })));
+  $('rows').innerHTML = rows.map((r) => '<tr data-slug="' + esc(r.slug) + '" class="' + (r.slug === selected ? 'sel' : '') + '">' + cols.map(([k]) => '<td class="' + (NUM_COLS.includes(k) ? 'num' : '') + (WRAP_COLS.includes(k) ? ' wrap' : '') + '">' + cell(r, k) + '</td>').join('') + '</tr>').join('');
+  $('count').textContent = rows.length + (view === 'board' ? ' of ' + R.board_size + ' ranked protocols' : view === 'live' ? ' tokened protocols by market cap' : ' ranked-out protocols shown apart (' + R.excluded.length + ' tokens that already exist, ' + (R.flagged || []).length + ' unlikely to launch)');
   document.querySelectorAll('#rows tr').forEach((tr) => tr.addEventListener('click', () => { selected = tr.dataset.slug; renderTable(); renderDetail(); }));
   document.querySelectorAll('#board thead th').forEach((th) => th.addEventListener('click', () => {
     const k = th.dataset.k;
@@ -144,12 +146,22 @@ function renderDetail() {
     if (!r) { el.innerHTML = ''; return; }
     el.innerHTML = '<h2>' + esc(r.name) + '</h2><p class="sub">#' + r.rank + ' · ' + esc(r.category || '—') + ' · ' + esc((r.chains || [])[0] || '—') + '</p>'
       + '<div class="big">' + money(r.implied_value_usd) + '</div><div class="biglab">implied value (USD)</div>'
+      + '<div class="confline">Confidence <span class="badge conf-' + r.confidence.toLowerCase() + '">' + r.confidence + '</span>' + (r.confidence_discount < 1 ? ' — implied value halved (×0.5)' : ' — no discount') + (r.unlikely_reason ? ' · <span class="badge unlikely">unlikely to launch</span>' : '') + '</div>'
+      + (r.unlikely_reason ? '<p class="flag">Unlikely to launch a token: ' + esc(r.unlikely_reason) + ' — value halved again (×0.5).</p>' : '')
       + '<h4>Model — TVL × M × G × Y</h4><div class="model">'
       + '<div><span>TVL</span><span>' + money(r.tvl_usd) + '</span></div>'
       + '<div><span>Multiple M (' + esc(r.multiple_source) + ', ' + r.peer_count + ' peers)</span><span>' + r.multiple.toFixed(3) + '</span></div>'
       + '<div><span>Growth G (' + pct(r.change_7d) + ' 7d)</span><span>' + r.growth_multiplier.toFixed(2) + '</span></div>'
-      + '<div><span>Maturity Y (' + ageStr(r.age_days) + ')</span><span>' + r.maturity_multiplier.toFixed(2) + '</span></div></div>'
+      + '<div><span>Maturity Y (' + ageStr(r.age_days) + ')</span><span>' + r.maturity_multiplier.toFixed(2) + '</span></div>'
+      + '<div><span>Confidence discount</span><span>' + (r.confidence_discount < 1 ? '×0.5' : '—') + '</span></div>'
+      + '<div><span>Feasibility discount</span><span>' + (r.feasibility_discount < 1 ? '×0.5' : '—') + '</span></div></div>'
+      + '<p class="why">' + esc(r.why) + '</p>'
       + '<h4>Farm plan</h4><ol>' + (r.farm_steps || []).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>'
+      + '<h4>Farm summary</h4><div class="model">'
+      + '<div><span>Capital locked</span><span>' + money(r.farm.capital_usd) + '</span></div>'
+      + '<div><span>Total cost (est.)</span><span>' + money(r.farm.cost_usd) + '</span></div>'
+      + '<div><span>Total time</span><span>' + esc(r.farm.time) + '</span></div></div>'
+      + '<p class="risks">Evidence: ' + esc(r.farm.evidence) + '. Risks: ' + esc(r.farm.risks) + '</p>'
       + '<p class="note">Implied value is the model’s estimate of what this protocol’s token could be worth at launch, from its own figures — not a price, not advice.</p>';
   } else if (view === 'live') {
     const r = R.live.find((x) => x.slug === selected) || R.live[0];
@@ -164,7 +176,16 @@ function renderDetail() {
       + '<div><span>30d</span><span>' + pct(r.chg30d) + '</span></div></div>'
       + '<p class="note">This protocol already has a token, so it is never a board row. Its market cap and volume are what the peer multiples are built from.' + (r.diverged ? ' Its CoinGecko market cap differs more than 25% from the snapshot, so the snapshot value is the one used.' : '') + '</p>';
   } else {
-    const r = R.excluded.find((x) => x.slug === selected) || R.excluded[0];
+    const r = R.excluded.find((x) => x.slug === selected) || null;
+    const f = r ? null : ((R.flagged || []).find((x) => x.slug === selected) || (R.flagged || [])[0]);
+    if (f) {
+      el.innerHTML = '<h2>' + esc(f.name) + '</h2><p class="sub">ranked #' + f.rank + ' · ' + esc(f.category || '—') + '</p>'
+        + '<div class="big">' + money(f.implied_value_usd) + '</div><div class="biglab">implied value (USD) — discounted ×0.5</div>'
+        + '<div class="confline">Confidence <span class="badge conf-' + f.confidence.toLowerCase() + '">' + f.confidence + '</span> · <span class="badge unlikely">unlikely to launch</span></div>'
+        + '<h4>Why it is flagged</h4><div class="model"><div><span>Reason</span><span>' + esc(f.reason) + '</span></div></div>'
+        + '<p class="note">This protocol stays ranked — a flagged watchlist slug is never excluded — but its implied value is halved, so it ranks below peers of similar size. Open it from the Board tab for its farm plan.</p>';
+      return;
+    }
     if (!r) { el.innerHTML = ''; return; }
     el.innerHTML = '<h2>' + esc(r.name) + '</h2><p class="sub">' + esc(r.category || '—') + '</p>'
       + '<div class="big">' + money(r.tvl_usd) + '</div><div class="biglab">TVL (USD)</div>'
@@ -206,7 +227,9 @@ function init() {
   window.addEventListener('resize', drawStars);
   renderHero();
   $('meta').textContent = R.board_size + ' protocols · snapshot ' + R.as_of + ' · model ' + R.model_version + ' · watchlist ' + R.watchlist_size + ' · floor ' + money(R.floor_usd) + ' · ' + R.peer_count + ' liquid peers';
+  $('methodShort').textContent = R.methodology_short;
   $('method').textContent = R.methodology;
+  $('watchline').textContent = 'Watchlist ' + R.watchlist_size + ' — the kit’s named protocols, all ranked here; watchlist floor ' + money(R.floor_usd) + ' TVL.';
   const cats = [...new Set(R.rows.map((r) => r.category || '—'))].sort();
   $('cat').innerHTML = '<option value="">all categories</option>' + cats.map((c) => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
   if (params.get('cat')) $('cat').value = params.get('cat');

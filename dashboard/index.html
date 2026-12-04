@@ -13,7 +13,11 @@
   <div class="meta" id="meta"></div>
 </header>
 <section class="hero" id="hero" aria-label="Top 3 by implied value"></section>
-<p class="method" id="method"></p>
+<details class="method" id="methodBox">
+  <summary><span id="methodShort"></span> <span class="more">Methodology ▸</span></summary>
+  <p id="method"></p>
+</details>
+<p class="watchline" id="watchline"></p>
 <div class="controls">
   <label>Category <select id="cat"></select></label>
   <label>Search <input id="q" type="search" placeholder="protocol name or slug"></label>
@@ -44,7 +48,7 @@
         <th data-k="rank">#</th><th data-k="name">Protocol</th><th data-k="category">Category</th>
         <th data-k="chains">Chain</th><th data-k="tvl" class="num">TVL</th><th data-k="growth" class="num">7d</th>
         <th data-k="implied" class="num">Implied value</th><th data-k="multiple" class="num">Multiple</th>
-        <th data-k="growthMult" class="num">G</th><th data-k="maturityMult" class="num">Y</th><th data-k="age" class="num">Age</th>
+        <th data-k="confidence">Confidence</th><th data-k="farmcost" class="num">Farm cost</th><th data-k="age" class="num">Age</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
