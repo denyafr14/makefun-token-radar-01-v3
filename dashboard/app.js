@@ -105,6 +105,15 @@ const NUM_COLS = ['tvl', 'growth', 'implied', 'multiple', 'farmcost', 'capital',
 // Header tooltips: Est. cost is gas and fees only — the deposit lives under Capital.
 const COL_TITLES = { farmcost: 'Gas and fees only — the deposit is shown under Capital', capital: 'Deposit locked in the position' };
 const WRAP_COLS = ['name', 'category'];
+// Effective discount: the product of the confidence, curator and feasibility
+// discounts, shown next to the Confidence badge on board rows and hero cards.
+// Curator rows are halved twice, so they show ×0.25; flagged rows show their
+// own true product (e.g. USDD ×0.5). Rows with no discount show nothing.
+function discLabel(r) {
+  const d = (r.confidence_discount ?? 1) * (r.curator_discount ?? 1) * (r.feasibility_discount ?? 1);
+  if (d >= 0.999) return '';
+  return ' <span class="disc">×' + d.toFixed(3).replace(/0+$/, '').replace(/\.$/, '') + '</span>';
+}
 function cell(r, k) {
   switch (k) {
     case 'rank': return r.rank;
@@ -115,7 +124,7 @@ function cell(r, k) {
     case 'growth': return '<span class="' + cls(r.change_7d) + '">' + pct(r.change_7d) + '</span>';
     case 'implied': return '<b>' + money(r.implied_value_usd) + '</b>';
     case 'multiple': return r.multiple.toFixed(3) + ' <span style="color:var(--muted);font-size:11px">' + esc(r.multiple_source) + '</span>';
-    case 'confidence': return '<span class="badge conf-' + r.confidence.toLowerCase() + '">' + r.confidence + '</span>' + (r.confidence_discount < 1 ? ' <span class="disc">×0.5</span>' : '');
+    case 'confidence': return '<span class="badge conf-' + r.confidence.toLowerCase() + '">' + r.confidence + '</span>' + discLabel(r);
     case 'farmcost': return money(r.farm.cost_usd);
     case 'capital': return money(r.farm.capital_usd);
     case 'age': return ageStr(r.age_days);
@@ -250,7 +259,7 @@ function renderSummary() {
 // 0, 120 and 240 degrees, clear of the rank text. The value glows pulse in turn.
 function renderHero() {
   const top = [...R.rows].sort((a, b) => b.implied_value_usd - a.implied_value_usd).slice(0, 3);
-  $('hero').innerHTML = top.map((r, i) => '<div class="orb"><div class="ring">#' + r.rank + '<span class="moon" style="animation-delay:-' + (i * 3) + 's"></span></div><div><div class="val" style="animation-delay:-' + (i * 1.1).toFixed(1) + 's">' + money(r.implied_value_usd) + '</div><div class="nm">' + esc(r.name) + '</div><div class="cat">' + esc(r.category || '—') + ' · ' + esc((r.chains || [])[0] || '—') + '</div><div class="herobadges"><span class="badge conf-' + r.confidence.toLowerCase() + '">' + r.confidence + '</span>' + (r.confidence_discount < 1 ? ' <span class="disc">×0.5</span>' : '') + (r.unlikely_reason ? ' <span class="badge unlikely">unlikely to launch</span>' : '') + '</div></div></div>').join('');
+  $('hero').innerHTML = top.map((r, i) => '<div class="orb"><div class="ring">#' + r.rank + '<span class="moon" style="animation-delay:-' + (i * 3) + 's"></span></div><div><div class="val" style="animation-delay:-' + (i * 1.1).toFixed(1) + 's">' + money(r.implied_value_usd) + '</div><div class="nm">' + esc(r.name) + '</div><div class="cat">' + esc(r.category || '—') + ' · ' + esc((r.chains || [])[0] || '—') + '</div><div class="herobadges"><span class="badge conf-' + r.confidence.toLowerCase() + '">' + r.confidence + '</span>' + discLabel(r) + (r.unlikely_reason ? ' <span class="badge unlikely">unlikely to launch</span>' : '') + '</div></div></div>').join('');
 }
 function init() {
   // Still mode (?still=1): freeze every CSS animation at its chosen phase for screenshots.
