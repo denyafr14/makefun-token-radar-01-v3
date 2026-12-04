@@ -13,16 +13,18 @@
   <div class="brand"><span class="dial" aria-hidden="true"><span class="beam"></span></span>TOKEN RADAR</div>
   <div class="meta" id="meta"></div>
 </header>
+<p class="subtitle" id="subtitle"></p>
 <section class="hero" id="hero" aria-label="Top 3 by implied value"></section>
+<section class="evidence" id="evidence" aria-label="Strongest evidence"></section>
 <details class="method" id="methodBox">
   <summary><span id="methodShort"></span> <span class="more">Methodology ▸</span></summary>
   <p id="method"></p>
 </details>
 <p class="watchline" id="watchline"></p>
 <div class="controls">
-  <label>Category <select id="cat"></select></label>
-  <label>Search <input id="q" type="search" placeholder="protocol name or slug"></label>
-  <label>Min TVL <select id="minTvl">
+  <label>Category <select id="cat" aria-label="Category filter"></select></label>
+  <label>Search <input id="q" type="search" placeholder="protocol name or slug" aria-label="Search protocols by name or slug"></label>
+  <label>Min TVL <select id="minTvl" aria-label="Minimum TVL filter">
     <option value="0">any</option>
     <option value="25000000">$25M</option>
     <option value="50000000">$50M</option>
@@ -30,13 +32,14 @@
     <option value="500000000">$500M</option>
     <option value="1000000000">$1B</option>
   </select></label>
-  <label>Confidence <select id="conf">
+  <label>Confidence <select id="conf" aria-label="Confidence filter">
     <option value="">all</option>
     <option value="High">High</option>
     <option value="Medium">Medium</option>
     <option value="Low">Low</option>
+    <option value="medplus">Medium+</option>
   </select></label>
-  <label>Sort <select id="sort">
+  <label>Sort <select id="sort" aria-label="Sort by">
     <option value="implied">Implied value</option>
     <option value="tvl">TVL</option>
     <option value="growth">7d change</option>
@@ -44,6 +47,12 @@
     <option value="capital">Capital</option>
     <option value="name">Name</option>
   </select></label>
+  <button id="resetFilters" type="button" class="resetbtn">Reset</button>
+  <div class="quicktoggle" role="group" aria-label="Confidence quick filter">
+    <button type="button" data-qf="" class="on">All</button>
+    <button type="button" data-qf="High">High confidence</button>
+    <button type="button" data-qf="medplus">Medium+</button>
+  </div>
   <nav class="tabs">
     <button data-view="board" class="on">Board</button>
     <button data-view="live">Live token</button>
@@ -51,6 +60,7 @@
   </nav>
 </div>
 <p class="legend">Badges: <span class="badge conf-high">High</span> multiple from its own category · <span class="badge conf-medium">Medium</span> parent group · <span class="badge conf-low">Low</span> global median, value halved (×0.5) · <span class="badge unlikely">unlikely to launch</span> value halved again (×0.5) · curator rows halved again for managed vault deposits.</p>
+<p class="viewnote" id="viewnote" hidden></p>
 <div class="summary" id="summary"></div>
 <main>
   <section class="tablewrap">
@@ -67,6 +77,7 @@
   </section>
   <aside id="detail"></aside>
 </main>
+<footer id="foot"></footer>
 <script src="../data.js"></script>
 <script src="app.js"></script>
 </body>

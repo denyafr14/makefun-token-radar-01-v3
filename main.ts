@@ -912,7 +912,10 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
   },
 };
 
-/** A farm plan's summary: what the position locks, costs and takes, and how honest it is. */
+/** A farm plan's summary: what the position locks, costs and takes, and how honest it is.
+ *  `before_start` is the one safety note every plan carries — use a fresh wallet and
+ *  keep its seed phrase offline — kept out of the numbered steps so the steps are
+ *  the protocol-specific actions only. */
 interface FarmSummary {
   capital_usd: number;
   cost_usd: number;
@@ -920,6 +923,7 @@ interface FarmSummary {
   evidence: string;
   risks: string;
   why_farm: string;
+  before_start: string;
 }
 
 /** The evidence label every plan carries: the snapshot has no field for a points program,
@@ -929,7 +933,8 @@ const FARM_EVIDENCE = 'no confirmed points program; speculative position';
 const FARM_RISKS = 'Contract risk; funds can lock up; a token may never launch.';
 
 /**
- * A protocol's farm plan: five steps and a summary. The plan is derived from the
+ * A protocol's farm plan: four protocol-specific steps and a summary, plus the one
+ * safety note every plan carries ("Before you start"). The plan is derived from the
  * protocol's own record (category, chains, TVL, age), never from a hand-written list of
  * names: the two actions follow the category, the deposit follows the TVL tier, the
  * holding window follows the age, and the cost follows the chain's gas price.
@@ -947,7 +952,6 @@ function farmPlan(p: SnapshotProtocol, age: number | null, confidence: Confidenc
   const values = { name: p.name, chain, asset: assetFor(p), capital: String(capital), holdDays: String(hold), where, whereOn, article, borrowAsset: borrowAssetFor(p) };
   const template = FARM_TEMPLATES[p.category ?? ''] ?? FARM_TEMPLATES.__generic!;
   const steps: FarmStep[] = [
-    { text: 'Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.', cost: 'under $3 of gas for the first transaction', time: '5 minutes' },
     { text: fill(template.main, values), cost: '', time: '', complete: true },
     { text: fill(template.second, values), cost: '', time: '', complete: true },
     { text: fill('Hold the position for at least {holdDays} days so the position is a real, lasting one rather than a same-day entry and exit.', values), cost: `the $${capital} stays in the position`, time: `${hold} days` },
@@ -966,6 +970,7 @@ function farmPlan(p: SnapshotProtocol, age: number | null, confidence: Confidenc
     evidence: FARM_EVIDENCE,
     risks: FARM_RISKS,
     why_farm: whyFarm,
+    before_start: stepText({ text: 'Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.', cost: 'under $3 of gas for the first transaction', time: '5 minutes' }),
   };
   return { steps, summary };
 }

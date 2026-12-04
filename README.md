@@ -9,7 +9,12 @@ value their token could be worth at launch, from the sealed DefiLlama snapshot's
 figures — no hardcoded list, no protocol is hardcoded; rules are pattern-based on
 category and name tickers.
 
-## The model (peer-multiple-3, Revision 3)
+## The model (peer-multiple-3, Revision 4)
+
+The model itself is unchanged from Revision 3 — Revision 4 is a first-impression
+and readability pass: an evidence-first entry point, clearer charts, a more
+readable table and detail panel, and a verified mobile view. The value formula,
+discounts, value cap and farm-plan templates are exactly as below.
 
 `implied value = TVL × peer multiple × growth × maturity × discounts`
 
@@ -89,12 +94,15 @@ them apart as tokens that already exist.
 
 ## Farm plans
 
-Every row carries a 5-step plan built from a per-category template keyed on the
+Every row carries a 4-step plan built from a per-category template keyed on the
 snapshot's `category` field — Lending (supply/borrow a named major asset), Dexs
 (swap + LP the top pool), RWA (mint then hold), Basis Trading (deposit a stablecoin),
 Risk Curators (deposit into a vault curated by the protocol, naming the underlying
 asset), and 28 more. Each plan names the concrete action, the protocol's chain, and
-the underlying asset. The suggested deposit scales with the TVL tier ($250 ≥ $1B,
+the underlying asset. A single "Before you start" note sits above the numbered
+steps — use a fresh wallet that holds only the funds you plan to farm, and keep its
+seed phrase offline — so the numbered steps are the protocol-specific actions only.
+The suggested deposit scales with the TVL tier ($250 ≥ $1B,
 $150 $100M–$1B, $100 $25M–$100M, $50 < $25M) and is shown in the plan and in
 "Capital locked". Every plan also shows total cost (gas/fees only), total time,
 a "Why farm this" line tied to the confidence tier, an Evidence label
@@ -104,21 +112,39 @@ rewards program or snapshots exist.
 
 ## Columns
 
-The board shows rank, protocol, category, chain, TVL, 7d change, implied value,
-peer multiple (with its tier), **Confidence** (badge), **Est. cost** (gas/fees only,
-with a tooltip), **Capital** (locked deposit), and age. Click any column header to
-sort by it — Confidence and Capital included — or use the Sort control. The
-**Confidence filter** (all / High / Medium / Low) sits next to Category and Min TVL
-and composes with every other filter and with sort; a small legend under the
-controls explains the badges. The top-3 hero cards carry their Confidence badge
-(and the "unlikely" badge when flagged). The detail panel shows the
-full model breakdown (including every discount and the peer low/base/high range
-from peer quartiles), the "why ranked here" line, and the farm plan with its summary.
-The table is sized to the detail panel's height (whole rows only, no mid-row cuts,
-no dead space) and stays usable at 390px wide: the table scrolls inside its own
-container, the page itself never scrolls sideways.
+The board shows rank, protocol, category, chain, TVL, 7d change, implied value
+(with a thin bar relative to the largest value on screen), peer multiple (with
+its tier), **Confidence** (badge), **Est. cost** (gas/fees only, with a tooltip),
+**Capital** (locked deposit), and age. Click any column header to sort by it — the
+active column shows a sort arrow — or use the Sort control. The **Confidence
+filter** (all / High / Medium / Low, plus Medium+ in the quick toggle) sits next
+to Category and Min TVL and composes with every other filter and with sort; a
+small legend under the controls explains the badges. The top-3 hero cards carry
+their Confidence badge (and the "unlikely" badge when flagged), and a **Strongest
+evidence** strip under the hero shows the top 3 High-confidence rows — the top 3
+by value are all Low, so this is the first thing a reader can actually trust.
+The **quick toggle** [All] [High confidence] [Medium+] sits next to the tabs and
+mirrors the Confidence filter. The category chart can show TVL or implied value
+per category, with value labels; clicking a bar filters the board to that
+category (clicking again clears it). The histogram is titled, labelled
+("protocols") and ticked at min / median / max. Arrow keys move the selection,
+Enter opens the detail; a **Reset** control clears every filter, and an empty
+result shows "No protocols match these filters" with its own reset button. The
+detail panel groups Model, Farm plan and Farm summary into collapsible sections,
+shows a one-line verdict under the big number, and has a **Copy link** control
+that writes the selection and filters into the URL hash (restored on load). The
+table is sized to the detail panel's height (whole rows only, no mid-row cuts,
+no dead space) and stays usable at 390px wide: the table scrolls horizontally
+inside its own container with the Protocol column pinned, the page itself never
+scrolls sideways, and the detail panel opens below the table with a Close button.
+A one-line subtitle under the title says what the radar does and the snapshot
+date; a footer line names the data sources and that the implied value is an
+estimate, not a price, not advice. Animations respect `prefers-reduced-motion`,
+and every control has a visible focus ring and an aria-label. The "Already has a
+token" tab shows the reason column in its table and a header sentence explaining
+moved vs flagged rows.
 
-## Sample top rows (Revision 3)
+## Sample top rows (Revision 4)
 
 | # | Protocol | Category | Implied value | Confidence | Flags |
 |---|----------|----------|--------------:|------------|-------|
