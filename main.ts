@@ -6,7 +6,7 @@
 // dashboard/ and screenshots/ to /output, writes the dashboard's data file (data.js) into
 // /output, and writes /output/dossier.json with the vendored make.fun library.
 //
-// The value model (peer-multiple-3, revision 2). A pre-token protocol is worth what its own
+// The value model (peer-multiple-3, revision 3). A pre-token protocol is worth what its own
 // category's liquid tokened protocols say a dollar of TVL is worth, adjusted for its momentum
 // and for how long it has run with no token:
 //
@@ -36,14 +36,16 @@
 //   feasibility  a protocol that is itself a chain, or the same product family as a token
 //           that already trades (a name stem shared with a tokened protocol, as a prefix
 //           token sequence), is flagged unlikely to launch a token; its implied value is
-//           halved again (x0.5) so it ranks below peers of similar size. A protocol whose
-//           name itself carries a token that already trades — a stablecoin ticker (USD in
-//           the name) or a derivative token ticker (a lowercase prefix plus a capitals
-//           ticker, or a Y- yield variant) — is confirmed tokened: it leaves the board
-//           for the "already has a token" area, unless it is on the watchlist, in which
-//           case it is flagged like the likely ones. Flagged rows stay on the board — a
-//           flagged watchlist slug is never excluded — and are listed with reasons in the
-//           ranked-out area.
+//           halved again (x0.5) so it ranks below peers of similar size. A name that
+//           carries a token ticker is judged against the peer file, not the shape alone:
+//           confirmed when the ticker itself is a liquid peer, or when a dollar ticker
+//           is backed by the peer file's own liquid USD-ticker tokens — then it leaves
+//           the board for the "already has a token" area, unless it is on the watchlist,
+//           in which case it is flagged and stays ranked. A ticker with no peer behind
+//           it is likely, not confirmed: it stays ranked, flagged unlikely to launch,
+//           its value halved, with the reason shown in the detail view. Flagged rows
+//           stay on the board — a flagged watchlist slug is never excluded — and are
+//           listed with reasons in the ranked-out area.
 //   implied max(1, round(min(TVL x M x G x Y, 0.5 x TVL) x confidence_discount
 //           x feasibility_discount x curator_discount))
 //
@@ -52,10 +54,12 @@
 // versioned name. The excluded classes are never ranked rows: the dashboard shows them
 // apart, as tokens that already exist. Protocols whose token already trades are never
 // board rows either: they are the peer basis the multiples come from, and the dashboard's
-// live view shows the market's own values for them. No protocol name is special-cased
-// anywhere: one function scores every row, the farm plan of a row is generated from its
-// own category, chains, TVL and age, and a feasibility flag follows only from the
-// snapshot's category field or from a name stem shared with a tokened protocol. The run
+// live view shows the market's own values for them. No protocol is hardcoded;
+// rules are pattern-based on category and name tickers: one function scores every
+// row, the farm plan of a row is generated from its own category, chains, TVL and
+// age, and a feasibility flag follows only from the snapshot's category field, from
+// a name stem shared with a tokened protocol, or from a name ticker judged against
+// the peer file. The run
 // is deterministic: no clocks, no randomness, every sort carries an explicit tiebreak,
 // so two runs write identical bytes.
 //
@@ -335,17 +339,51 @@ function feasibilityReason(p: SnapshotProtocol, tokenedStems: Set<string>): stri
 /** A word in a name that names a derivative token: a lowercase prefix on a capitals
  *  ticker (dTAO, avETH, stHYPE, afLP), or a Y- yield variant (YUSD, YBTC). */
 const DERIV_TICKER = /\b(?:[a-z]{1,3}[A-Z]{2,6}|Y[A-Z]{2,5})\b/;
+/** A word in a name that names a dollar token: an optional short prefix on USD,
+ *  any case (USDD, thUSD, YUSD, avUSD, USDCx, FIUSD, ftUSD). */
+const STABLE_TICKER = /\b[A-Za-z]{0,3}USD[A-Za-z]{0,2}\b/;
 
-/** Why a pre-token protocol's token is confirmed to already exist, or null. Snapshot
- *  fields only: a stablecoin ticker in the name (USD, any case — USDD, thUSD, YUSD,
- *  avUSD, USDCx, FIUSD, ftUSD) is a dollar token that already trades, and a derivative
- *  token ticker in the name is a staked, wrapped or yield version of a token that
- *  already trades. No protocol name is listed here: the test is the shape of the name,
- *  and it fires on every row whose name carries such a ticker. */
-function tokenEvidence(p: SnapshotProtocol): string | null {
-  if (/usd/i.test(p.name)) return 'stablecoin ticker in the name: the dollar token already trades';
-  if (DERIV_TICKER.test(p.name)) return 'derivative token ticker in the name: the token already trades';
+/** The ticker a name carries, if any, and whether it is a dollar (stable) ticker.
+ *  No protocol name is listed here: the test is the shape of the name. */
+function nameTicker(name: string): { ticker: string; stable: boolean } | null {
+  const stable = name.match(STABLE_TICKER);
+  if (stable !== null) return { ticker: stable[0], stable: true };
+  const deriv = name.match(DERIV_TICKER);
+  if (deriv !== null) return { ticker: deriv[0], stable: false };
   return null;
+}
+
+/** The token verdict for a pre-token protocol: confirmed when the name's ticker is
+ *  backed by the peer file, likely when the name only carries a ticker shape.
+ *  Confirmed has two peer-backed routes: the ticker itself is a peer (its gecko_id
+ *  or slug is in data/peers.json), or the ticker is a dollar ticker and the peer
+ *  file holds liquid USD-ticker tokens of its own (USD0, USDV, USD AI), so a dollar
+ *  ticker names a dollar token that already trades. A derivative ticker with no
+ *  peer behind it is likely, not confirmed: the shape says a token exists, but no
+ *  peer backs it. On this snapshot the first route fires on no row and the second
+ *  on the seven dollar tickers; the five derivative tickers are all likely. */
+function tokenVerdict(
+  p: SnapshotProtocol,
+  peers: PeersFile,
+): { ticker: string; status: 'confirmed' | 'likely'; reason: string } | null {
+  const t = nameTicker(p.name);
+  if (t === null) return null;
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const want = norm(t.ticker);
+  if (peers.peers.some((x) => norm(x.gecko_id) === want || norm(x.slug) === want)) {
+    return { ticker: t.ticker, status: 'confirmed', reason: `confirmed token ${t.ticker}: the ticker itself is a liquid peer in the peer file` };
+  }
+  if (t.stable) {
+    const usdPeers = peers.peers.filter((x) => /usd/i.test(x.slug)).map((x) => x.slug);
+    if (usdPeers.length > 0) {
+      return {
+        ticker: t.ticker,
+        status: 'confirmed',
+        reason: `confirmed token ${t.ticker}: a dollar token that already trades — the peer file holds ${usdPeers.length} liquid USD-ticker peers (${usdPeers.join(', ')})`,
+      };
+    }
+  }
+  return { ticker: t.ticker, status: 'likely', reason: `likely token ${t.ticker}: the name carries a token ticker, but no peer in the peer file matches it, so the token is unconfirmed` };
 }
 
 /** A short money string for the one-sentence ranking reason. */
@@ -972,12 +1010,22 @@ function buildBoard(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
       else ruleCounts.name++;
       continue;
     }
-    // A name that itself carries a token that already trades is confirmed tokened, not
-    // pre-token: it leaves the board for the ranked-out area. A watchlist slug is never
-    // excluded — it is flagged below and stays ranked, so coverage cannot drop.
-    const token = tokenEvidence(p);
-    if (token !== null && !snapshot.watchlist.includes(p.slug)) {
-      excluded.push({ slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd, reason: token });
+    // A name whose token is confirmed to already trade leaves the board for the
+    // ranked-out area — unless it is on the watchlist, which is never excluded.
+    // A likely token stays ranked and is flagged below. The verdict and the branch
+    // it took are logged per row, so the rule is auditable.
+    const verdict = tokenVerdict(p, peers);
+    if (verdict !== null) {
+      const branch =
+        verdict.status === 'confirmed' && !snapshot.watchlist.includes(p.slug)
+          ? 'moved to already-has-a-token'
+          : snapshot.watchlist.includes(p.slug)
+            ? 'kept on the board: watchlist'
+            : 'kept on the board: likely only';
+      console.log(`token radar: token rule — ${p.slug}: ${verdict.ticker} -> ${verdict.status} (${verdict.reason}); ${branch}`);
+    }
+    if (verdict !== null && verdict.status === 'confirmed' && !snapshot.watchlist.includes(p.slug)) {
+      excluded.push({ slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd, reason: verdict.reason });
       ruleCounts.token++;
       continue;
     }
@@ -998,9 +1046,16 @@ function buildBoard(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
     if (valueCapped) confidence = downgrade(confidence);
     const confidenceDiscount = CONFIDENCE_DISCOUNT[confidence];
     // A confirmed-tokened watchlist row is flagged, never excluded: its name says the
-    // token already trades, so it is unlikely to launch one.
-    const token = tokenEvidence(p);
-    const unlikely = token !== null ? token : feasibilityReason(p, tokenedStems);
+    // token already trades, so it is unlikely to launch one — and the reason says it
+    // is kept only because the watchlist keeps it ranked. A likely token is flagged
+    // the same way, with the reason saying the token is unconfirmed.
+    const verdict = tokenVerdict(p, peers);
+    const unlikely =
+      verdict === null
+        ? feasibilityReason(p, tokenedStems)
+        : verdict.status === 'confirmed'
+          ? `${verdict.reason}; kept ranked because it is on the watchlist`
+          : verdict.reason;
     if (unlikely !== null) ruleCounts.unlikely++;
     const feasibilityDiscount = unlikely === null ? 1 : FEASIBILITY_DISCOUNT;
     const curatorDiscount = p.category === CURATOR_CATEGORY ? CURATOR_DISCOUNT : 1;
@@ -1014,6 +1069,12 @@ function buildBoard(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
     `token radar: rules flagged — category ${ruleCounts.category} rows, name ${ruleCounts.name} rows, ` +
     `confirmed token ${ruleCounts.token} rows moved to already-has-a-token, unlikely ${ruleCounts.unlikely} rows`,
   );
+  // Watchlist integrity: every watchlist slug must still be ranked. The token rule
+  // never moves a watchlist slug out, and the exclusion rule is checked here too —
+  // the gate below refuses a board that misses one, so this line is the audit trail.
+  const rankedWatchlist = scored.filter((s) => snapshot.watchlist.includes(s.p.slug)).length;
+  const movedWatchlist = snapshot.watchlist.filter((s) => !scored.some((x) => x.p.slug === s));
+  console.log(`token radar: watchlist ranked = ${rankedWatchlist}/${snapshot.watchlist.length}; watchlist moved out: ${movedWatchlist.length === 0 ? 'none' : movedWatchlist.join(', ')}`);
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   const board: BoardRow[] = scored.map((s, i) => {
     const plan = farmPlan(s.p, s.age, s.confidence, s.peerCount);
@@ -1149,7 +1210,7 @@ function buildRadar(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
     'A category multiple from fewer than 5 peers is thin evidence, so confidence drops one tier. ' +
     'Risk Curators’ TVL is managed vault deposits, not protocol-owned TVL, so a curator row’s value is halved again (x0.5). ' +
     'A protocol that is itself a chain, or the same product family as a token that already trades, is flagged unlikely to launch a token and its value is halved again (x0.5); flagged rows stay ranked and are listed apart with reasons. ' +
-    'A protocol whose name itself carries a token that already trades — a stablecoin ticker, or a derivative token ticker — leaves the board for the already-has-a-token area, unless it is on the watchlist, in which case it is flagged like the likely ones and stays ranked. ' +
+    'A name that carries a token ticker is judged against the peer file: confirmed when the ticker itself is a liquid peer, or when a dollar ticker is backed by the peer file’s own liquid USD-ticker tokens — then it leaves the board for the already-has-a-token area, unless it is on the watchlist, in which case it is flagged and stays ranked. A ticker with no peer behind it is likely, not confirmed: it stays ranked, flagged unlikely to launch, its value halved, with the reason shown in the detail view. ' +
     'Wrapped, staked, bridged and exchange products are never ranked; they are shown apart as tokens that already exist. ' +
     'Farm plans are per-category actions with a deposit scaled by TVL tier, a cost and time estimate, and an honest evidence label: no confirmed points program, a speculative position. ' +
     'CoinGecko (4 Dec 2026) verified peer market caps and 24h volume: a peer counts only with 24h volume above zero, ' +

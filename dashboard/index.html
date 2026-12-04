@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Token Radar — the best token launch radar</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -29,10 +30,18 @@
     <option value="500000000">$500M</option>
     <option value="1000000000">$1B</option>
   </select></label>
+  <label>Confidence <select id="conf">
+    <option value="">all</option>
+    <option value="High">High</option>
+    <option value="Medium">Medium</option>
+    <option value="Low">Low</option>
+  </select></label>
   <label>Sort <select id="sort">
     <option value="implied">Implied value</option>
     <option value="tvl">TVL</option>
     <option value="growth">7d change</option>
+    <option value="confidence">Confidence</option>
+    <option value="capital">Capital</option>
     <option value="name">Name</option>
   </select></label>
   <nav class="tabs">
@@ -41,6 +50,7 @@
     <button data-view="excluded">Already has a token</button>
   </nav>
 </div>
+<p class="legend">Badges: <span class="badge conf-high">High</span> multiple from its own category · <span class="badge conf-medium">Medium</span> parent group · <span class="badge conf-low">Low</span> global median, value halved (×0.5) · <span class="badge unlikely">unlikely to launch</span> value halved again (×0.5) · curator rows halved again for managed vault deposits.</p>
 <div class="summary" id="summary"></div>
 <main>
   <section class="tablewrap">

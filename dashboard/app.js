@@ -72,10 +72,10 @@ const cls = (x) => x === null ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
 const ageStr = (d) => d === null ? '—' : d >= 365 ? (d / 365).toFixed(1) + 'y' : Math.round(d) + 'd';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// The board's rows, after the category, search and minimum-TVL filters.
+// The board's rows, after the category, search, minimum-TVL and confidence filters.
 function filtered() {
-  const cat = $('cat').value, q = $('q').value.trim().toLowerCase(), min = Number($('minTvl').value);
-  return R.rows.filter((r) => (cat === '' || r.category === cat) && (q === '' || r.name.toLowerCase().includes(q) || r.slug.includes(q)) && r.tvl_usd >= min);
+  const cat = $('cat').value, q = $('q').value.trim().toLowerCase(), min = Number($('minTvl').value), conf = $('conf').value;
+  return R.rows.filter((r) => (cat === '' || r.category === cat) && (q === '' || r.name.toLowerCase().includes(q) || r.slug.includes(q)) && r.tvl_usd >= min && (conf === '' || r.confidence === conf));
 }
 function sorted(rows) {
   const k = sortKey, d = sortDir;
@@ -108,7 +108,7 @@ const WRAP_COLS = ['name', 'category'];
 function cell(r, k) {
   switch (k) {
     case 'rank': return r.rank;
-    case 'name': return '<b>' + esc(r.name) + '</b><br><span style="color:var(--muted);font-size:12px">' + esc(r.slug) + '</span>' + (r.unlikely_reason ? '<br><span class="badge unlikely">unlikely to launch</span>' : '');
+    case 'name': return '<b>' + esc(r.name) + '</b>' + (r.unlikely_reason ? ' <span class="badge unlikely">unlikely</span>' : '') + '<br><span class="slug">' + esc(r.slug) + '</span>';
     case 'category': return esc(r.category || '—');
     case 'chains': return esc((r.chains || [])[0] || '—');
     case 'tvl': return money(r.tvl_usd);
@@ -137,7 +137,7 @@ function renderTable() {
   else rows = R.excluded.concat((R.flagged || []).map((f) => ({ slug: f.slug, name: f.name, category: f.category, tvl_usd: f.tvl_usd, reason: 'Unlikely to launch a token — ' + f.reason + ' (still ranked #' + f.rank + ', value halved ×0.5)' })));
   $('rows').innerHTML = rows.map((r) => '<tr data-slug="' + esc(r.slug) + '" class="' + (r.slug === selected ? 'sel' : '') + '">' + cols.map(([k]) => '<td class="' + (NUM_COLS.includes(k) ? 'num' : '') + (WRAP_COLS.includes(k) ? ' wrap' : '') + '">' + cell(r, k) + '</td>').join('') + '</tr>').join('');
   $('count').textContent = rows.length + (view === 'board' ? ' of ' + R.board_size + ' ranked protocols' : view === 'live' ? ' tokened protocols by market cap' : ' ranked-out protocols shown apart (' + R.excluded.length + ' tokens that already exist, ' + (R.flagged || []).length + ' unlikely to launch)');
-  document.querySelectorAll('#rows tr').forEach((tr) => tr.addEventListener('click', () => { selected = tr.dataset.slug; renderTable(); renderDetail(); }));
+  document.querySelectorAll('#rows tr').forEach((tr) => tr.addEventListener('click', () => { selected = tr.dataset.slug; renderTable(); renderDetail(); fitTablewrap(); }));
   document.querySelectorAll('#board thead th').forEach((th) => th.addEventListener('click', () => {
     const k = th.dataset.k;
     if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'name' || k === 'category' ? 1 : -1; }
@@ -146,16 +146,21 @@ function renderTable() {
   fitTablewrap();
 }
 // The table wrap must end on a whole row, never cut one mid-way and never leave dead
-// space: size its max-height to the header plus as many whole rows as fit in 640px,
-// and shrink it to the content when a filter leaves few rows.
+// space: size its max-height to the detail panel's height (whole rows only), so the
+// table ends where the detail panel ends at 1440x1200. Fall back to 640px when the
+// detail panel has no content yet, and shrink to the content when a filter leaves
+// few rows.
 function fitTablewrap() {
   const wrap = document.querySelector('.tablewrap');
   const thead = document.querySelector('#board thead');
   const rows = document.querySelectorAll('#rows tr');
+  const detail = document.getElementById('detail');
   if (!wrap || !thead) return;
+  const detailH = detail ? detail.offsetHeight : 0;
+  const cap = detailH > 200 ? detailH : 640;
   let h = thead.offsetHeight;
   for (const tr of rows) {
-    if (h + tr.offsetHeight > 640) break;
+    if (h + tr.offsetHeight > cap) break;
     h += tr.offsetHeight;
   }
   wrap.style.maxHeight = h + 'px';
@@ -238,12 +243,14 @@ function renderSummary() {
   $('summary').innerHTML = '<div class="panel"><h3>TVL by category — ranked protocols</h3>' + bars + '</div><div class="panel"><h3>Implied-value distribution</h3>' + hist + '</div>';
 }
 // Hero strip: the top 3 protocols by implied value as ringed planets, each with its
-// glowing value. The numbers come from the same ranked rows as the table, unchanged.
+// glowing value, its confidence badge (all three are Low on this snapshot) and its
+// unlikely badge when flagged. The numbers come from the same ranked rows as the
+// table, unchanged.
 // Each planet's moon orbits on a 9s loop; the negative delays park the three moons at
 // 0, 120 and 240 degrees, clear of the rank text. The value glows pulse in turn.
 function renderHero() {
   const top = [...R.rows].sort((a, b) => b.implied_value_usd - a.implied_value_usd).slice(0, 3);
-  $('hero').innerHTML = top.map((r, i) => '<div class="orb"><div class="ring">#' + r.rank + '<span class="moon" style="animation-delay:-' + (i * 3) + 's"></span></div><div><div class="val" style="animation-delay:-' + (i * 1.1).toFixed(1) + 's">' + money(r.implied_value_usd) + '</div><div class="nm">' + esc(r.name) + '</div><div class="cat">' + esc(r.category || '—') + ' · ' + esc((r.chains || [])[0] || '—') + '</div></div></div>').join('');
+  $('hero').innerHTML = top.map((r, i) => '<div class="orb"><div class="ring">#' + r.rank + '<span class="moon" style="animation-delay:-' + (i * 3) + 's"></span></div><div><div class="val" style="animation-delay:-' + (i * 1.1).toFixed(1) + 's">' + money(r.implied_value_usd) + '</div><div class="nm">' + esc(r.name) + '</div><div class="cat">' + esc(r.category || '—') + ' · ' + esc((r.chains || [])[0] || '—') + '</div><div class="herobadges"><span class="badge conf-' + r.confidence.toLowerCase() + '">' + r.confidence + '</span>' + (r.confidence_discount < 1 ? ' <span class="disc">×0.5</span>' : '') + (r.unlikely_reason ? ' <span class="badge unlikely">unlikely to launch</span>' : '') + '</div></div></div>').join('');
 }
 function init() {
   // Still mode (?still=1): freeze every CSS animation at its chosen phase for screenshots.
@@ -261,18 +268,25 @@ function init() {
   if (params.get('cat')) $('cat').value = params.get('cat');
   if (params.get('q')) $('q').value = params.get('q');
   if (params.get('minTvl')) $('minTvl').value = params.get('minTvl');
+  if (params.get('conf')) $('conf').value = params.get('conf');
   if (params.get('sort')) sortKey = params.get('sort');
   document.querySelectorAll('.tabs button').forEach((b) => {
     if (b.dataset.view === view) b.classList.add('on'); else b.classList.remove('on');
-    b.addEventListener('click', () => { view = b.dataset.view; selected = null; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); renderTable(); renderDetail(); });
+    b.addEventListener('click', () => { view = b.dataset.view; selected = null; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); renderTable(); renderDetail(); fitTablewrap(); });
   });
   $('cat').addEventListener('change', renderTable);
   $('q').addEventListener('input', renderTable);
   $('minTvl').addEventListener('change', renderTable);
+  $('conf').addEventListener('change', renderTable);
   $('sort').addEventListener('change', (e) => { sortKey = e.target.value; sortDir = sortKey === 'name' ? 1 : -1; renderTable(); });
   if (sortKey !== 'implied') $('sort').value = sortKey;
   renderSummary();
   renderTable();
   renderDetail();
+  fitTablewrap();
+  // The detail panel grows when the display font swaps in, so re-fit the table
+  // wrap once fonts and the page have settled.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTablewrap);
+  window.addEventListener('load', fitTablewrap);
 }
 init();
