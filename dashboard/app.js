@@ -3,6 +3,34 @@
 // no network: every number on this page comes from the snapshot and the baked peer file.
 const R = window.RADAR;
 const $ = (id) => document.getElementById(id);
+
+// Deep-space starfield: a fixed canvas behind the page, drawn once from a fixed seed
+// (mulberry32) so every render looks identical. Cheap: plain circles, a few cross flares.
+function drawStars() {
+  const cv = $('stars');
+  if (!cv || !cv.getContext) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.floor(innerWidth * dpr);
+  cv.height = Math.floor(innerHeight * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  let s = 20261204;
+  const rnd = () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const tints = ['255,255,255', '255,255,255', '184,255,241', '196,182,255', '255,255,255'];
+  for (let i = 0; i < 190; i++) {
+    const x = rnd() * innerWidth, y = rnd() * innerHeight, r = 0.4 + rnd() * 1.3, a = 0.25 + rnd() * 0.7;
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(' + tints[(rnd() * tints.length) | 0] + ',' + a.toFixed(2) + ')';
+    ctx.arc(x, y, r, 0, 6.2832);
+    ctx.fill();
+    if (r > 1.4) { // a few bright stars get a cross flare
+      ctx.strokeStyle = 'rgba(255,255,255,' + (a * 0.55).toFixed(2) + ')';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5); ctx.stroke();
+    }
+  }
+}
 const params = new URLSearchParams(location.search);
 let view = params.get('view') || 'board';
 let selected = params.get('slug') || null;
@@ -144,7 +172,16 @@ function renderSummary() {
     + '<div class="histlab"><span>' + money(Math.pow(10, lo)) + '</span><span>implied value (log scale)</span><span>' + money(Math.pow(10, hi)) + '</span></div>';
   $('summary').innerHTML = '<div class="panel"><h3>TVL by category — ranked protocols</h3>' + bars + '</div><div class="panel"><h3>Implied-value distribution</h3>' + hist + '</div>';
 }
+// Hero strip: the top 3 protocols by implied value as ringed planets, each with its
+// glowing value. The numbers come from the same ranked rows as the table, unchanged.
+function renderHero() {
+  const top = [...R.rows].sort((a, b) => b.implied_value_usd - a.implied_value_usd).slice(0, 3);
+  $('hero').innerHTML = top.map((r) => '<div class="orb"><div class="ring">#' + r.rank + '</div><div><div class="val">' + money(r.implied_value_usd) + '</div><div class="nm">' + esc(r.name) + '</div><div class="cat">' + esc(r.category || '—') + ' · ' + esc((r.chains || [])[0] || '—') + '</div></div></div>').join('');
+}
 function init() {
+  drawStars();
+  window.addEventListener('resize', drawStars);
+  renderHero();
   $('meta').textContent = R.board_size + ' protocols · snapshot ' + R.as_of + ' · model ' + R.model_version + ' · watchlist ' + R.watchlist_size + ' · floor ' + money(R.floor_usd) + ' · ' + R.peer_count + ' liquid peers';
   $('method').textContent = R.methodology;
   const cats = [...new Set(R.rows.map((r) => r.category || '—'))].sort();
