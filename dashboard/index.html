@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Token Radar — the best token launch radar</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div class="brand">TOKEN RADAR</div>
+  <div class="meta" id="meta"></div>
+</header>
+<p class="method" id="method"></p>
+<div class="controls">
+  <label>Category <select id="cat"></select></label>
+  <label>Search <input id="q" type="search" placeholder="protocol name or slug"></label>
+  <label>Min TVL <select id="minTvl">
+    <option value="0">any</option>
+    <option value="50000000">$50M</option>
+    <option value="100000000">$100M</option>
+    <option value="500000000">$500M</option>
+    <option value="1000000000">$1B</option>
+  </select></label>
+  <label>Sort <select id="sort">
+    <option value="implied">Implied value</option>
+    <option value="tvl">TVL</option>
+    <option value="growth">7d change</option>
+    <option value="name">Name</option>
+  </select></label>
+  <nav class="tabs">
+    <button data-view="board" class="on">Board</button>
+    <button data-view="live">Live token</button>
+    <button data-view="excluded">Already has a token</button>
+  </nav>
+</div>
+<div class="summary" id="summary"></div>
+<main>
+  <section class="tablewrap">
+    <table id="board">
+      <thead><tr>
+        <th data-k="rank">#</th><th data-k="name">Protocol</th><th data-k="category">Category</th>
+        <th data-k="chains">Chain</th><th data-k="tvl" class="num">TVL</th><th data-k="growth" class="num">7d</th>
+        <th data-k="implied" class="num">Implied value</th><th data-k="multiple" class="num">Multiple</th>
+        <th data-k="growthMult" class="num">G</th><th data-k="maturityMult" class="num">Y</th><th data-k="age" class="num">Age</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="count" id="count"></p>
+  </section>
+  <aside id="detail"></aside>
+</main>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
