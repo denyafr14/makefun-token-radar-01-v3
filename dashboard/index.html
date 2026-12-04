@@ -23,6 +23,7 @@
   <label>Search <input id="q" type="search" placeholder="protocol name or slug"></label>
   <label>Min TVL <select id="minTvl">
     <option value="0">any</option>
+    <option value="25000000">$25M</option>
     <option value="50000000">$50M</option>
     <option value="100000000">$100M</option>
     <option value="500000000">$500M</option>
@@ -48,7 +49,7 @@
         <th data-k="rank">#</th><th data-k="name">Protocol</th><th data-k="category">Category</th>
         <th data-k="chains">Chain</th><th data-k="tvl" class="num">TVL</th><th data-k="growth" class="num">7d</th>
         <th data-k="implied" class="num">Implied value</th><th data-k="multiple" class="num">Multiple</th>
-        <th data-k="confidence">Confidence</th><th data-k="farmcost" class="num">Farm cost</th><th data-k="age" class="num">Age</th>
+        <th data-k="confidence">Confidence</th><th data-k="farmcost" class="num" title="Gas and fees only — the deposit is shown under Capital">Est. cost</th><th data-k="capital" class="num" title="Deposit locked in the position">Capital</th><th data-k="age" class="num">Age</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>

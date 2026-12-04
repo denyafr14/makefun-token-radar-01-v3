@@ -85,6 +85,8 @@ function sorted(rows) {
     if (k === 'name') return r.name;
     if (k === 'category') return r.category || '';
     if (k === 'chains') return r.chains[0] || '';
+    if (k === 'farmcost') return r.farm ? r.farm.cost_usd : -1;
+    if (k === 'capital') return r.farm ? r.farm.capital_usd : -1;
     const v = r[KEYMAP[k] || k];
     return typeof v === 'number' ? v : -1;
   };
@@ -95,11 +97,13 @@ function sorted(rows) {
   });
 }
 const COLS = {
-  board: [['rank', '#'], ['name', 'Protocol'], ['category', 'Category'], ['chains', 'Chain'], ['tvl', 'TVL'], ['growth', '7d'], ['implied', 'Implied value'], ['multiple', 'Multiple'], ['confidence', 'Confidence'], ['farmcost', 'Farm cost'], ['age', 'Age']],
+  board: [['rank', '#'], ['name', 'Protocol'], ['category', 'Category'], ['chains', 'Chain'], ['tvl', 'TVL'], ['growth', '7d'], ['implied', 'Implied value'], ['multiple', 'Multiple'], ['confidence', 'Confidence'], ['farmcost', 'Est. cost'], ['capital', 'Capital'], ['age', 'Age']],
   live: [['name', 'Protocol'], ['category', 'Category'], ['chains', 'Chain'], ['tvl', 'TVL'], ['mcap', 'Mcap'], ['volume', 'Vol 24h'], ['fdv', 'FDV'], ['chg7d', '7d'], ['chg30d', '30d']],
   excluded: [['name', 'Protocol'], ['category', 'Category'], ['tvl', 'TVL'], ['reason', 'Not a launch candidate']],
 };
-const NUM_COLS = ['tvl', 'growth', 'implied', 'multiple', 'farmcost', 'age', 'mcap', 'volume', 'fdv', 'chg7d', 'chg30d'];
+const NUM_COLS = ['tvl', 'growth', 'implied', 'multiple', 'farmcost', 'capital', 'age', 'mcap', 'volume', 'fdv', 'chg7d', 'chg30d'];
+// Header tooltips: Est. cost is gas and fees only — the deposit lives under Capital.
+const COL_TITLES = { farmcost: 'Gas and fees only — the deposit is shown under Capital', capital: 'Deposit locked in the position' };
 const WRAP_COLS = ['name', 'category'];
 function cell(r, k) {
   switch (k) {
@@ -113,6 +117,7 @@ function cell(r, k) {
     case 'multiple': return r.multiple.toFixed(3) + ' <span style="color:var(--muted);font-size:11px">' + esc(r.multiple_source) + '</span>';
     case 'confidence': return '<span class="badge conf-' + r.confidence.toLowerCase() + '">' + r.confidence + '</span>' + (r.confidence_discount < 1 ? ' <span class="disc">×0.5</span>' : '');
     case 'farmcost': return money(r.farm.cost_usd);
+    case 'capital': return money(r.farm.capital_usd);
     case 'age': return ageStr(r.age_days);
     case 'mcap': return money(r.mcap_usd);
     case 'volume': return money(r.volume24h);
@@ -125,7 +130,7 @@ function cell(r, k) {
 }
 function renderTable() {
   const cols = COLS[view];
-  document.querySelector('#board thead tr').innerHTML = cols.map(([k, label]) => '<th data-k="' + k + '"' + (NUM_COLS.includes(k) ? ' class="num"' : '') + '>' + label + '</th>').join('');
+  document.querySelector('#board thead tr').innerHTML = cols.map(([k, label]) => '<th data-k="' + k + '"' + (NUM_COLS.includes(k) ? ' class="num"' : '') + (COL_TITLES[k] ? ' title="' + COL_TITLES[k] + '"' : '') + '>' + label + '</th>').join('');
   let rows;
   if (view === 'board') rows = sorted(filtered());
   else if (view === 'live') rows = R.live;
@@ -138,6 +143,22 @@ function renderTable() {
     if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'name' || k === 'category' ? 1 : -1; }
     renderTable();
   }));
+  fitTablewrap();
+}
+// The table wrap must end on a whole row, never cut one mid-way and never leave dead
+// space: size its max-height to the header plus as many whole rows as fit in 640px,
+// and shrink it to the content when a filter leaves few rows.
+function fitTablewrap() {
+  const wrap = document.querySelector('.tablewrap');
+  const thead = document.querySelector('#board thead');
+  const rows = document.querySelectorAll('#rows tr');
+  if (!wrap || !thead) return;
+  let h = thead.offsetHeight;
+  for (const tr of rows) {
+    if (h + tr.offsetHeight > 640) break;
+    h += tr.offsetHeight;
+  }
+  wrap.style.maxHeight = h + 'px';
 }
 function renderDetail() {
   const el = $('detail');
@@ -151,16 +172,20 @@ function renderDetail() {
       + '<h4>Model — TVL × M × G × Y</h4><div class="model">'
       + '<div><span>TVL</span><span>' + money(r.tvl_usd) + '</span></div>'
       + '<div><span>Multiple M (' + esc(r.multiple_source) + ', ' + r.peer_count + ' peers)</span><span>' + r.multiple.toFixed(3) + '</span></div>'
+      + '<div class="stack"><span>Peer range (low / base / high)</span><span>' + money(r.range_low_usd) + ' / ' + money(r.implied_value_usd) + ' / ' + money(r.range_high_usd) + '</span></div>'
       + '<div><span>Growth G (' + pct(r.change_7d) + ' 7d)</span><span>' + r.growth_multiplier.toFixed(2) + '</span></div>'
       + '<div><span>Maturity Y (' + ageStr(r.age_days) + ')</span><span>' + r.maturity_multiplier.toFixed(2) + '</span></div>'
+      + (r.value_capped ? '<div class="cap"><span>Value cap</span><span>0.5 × TVL — capped</span></div>' : '')
       + '<div><span>Confidence discount</span><span>' + (r.confidence_discount < 1 ? '×0.5' : '—') + '</span></div>'
-      + '<div><span>Feasibility discount</span><span>' + (r.feasibility_discount < 1 ? '×0.5' : '—') + '</span></div></div>'
+      + '<div><span>Feasibility discount</span><span>' + (r.feasibility_discount < 1 ? '×0.5' : '—') + '</span></div>'
+      + (r.curator_discount < 1 ? '<div><span>Curator discount (managed vault deposits)</span><span>×0.5</span></div>' : '') + '</div>'
       + '<p class="why">' + esc(r.why) + '</p>'
       + '<h4>Farm plan</h4><ol>' + (r.farm_steps || []).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>'
       + '<h4>Farm summary</h4><div class="model">'
       + '<div><span>Capital locked</span><span>' + money(r.farm.capital_usd) + '</span></div>'
       + '<div><span>Total cost (est.)</span><span>' + money(r.farm.cost_usd) + '</span></div>'
       + '<div><span>Total time</span><span>' + esc(r.farm.time) + '</span></div></div>'
+      + '<p class="whyfarm">' + esc(r.farm.why_farm) + '</p>'
       + '<p class="risks">Evidence: ' + esc(r.farm.evidence) + '. Risks: ' + esc(r.farm.risks) + '</p>'
       + '<p class="note">Implied value is the model’s estimate of what this protocol’s token could be worth at launch, from its own figures — not a price, not advice.</p>';
   } else if (view === 'live') {
@@ -225,6 +250,7 @@ function init() {
   if (params.has('still')) document.documentElement.classList.add('still');
   drawStars();
   window.addEventListener('resize', drawStars);
+  window.addEventListener('resize', fitTablewrap);
   renderHero();
   $('meta').textContent = R.board_size + ' protocols · snapshot ' + R.as_of + ' · model ' + R.model_version + ' · watchlist ' + R.watchlist_size + ' · floor ' + money(R.floor_usd) + ' · ' + R.peer_count + ' liquid peers';
   $('methodShort').textContent = R.methodology_short;

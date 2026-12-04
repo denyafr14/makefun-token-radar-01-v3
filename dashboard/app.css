@@ -110,10 +110,14 @@ td.pos{color:var(--pos)} td.neg{color:var(--neg)}
 #detail .model{font-size:13px}
 #detail .model div{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px dashed var(--border);font-variant-numeric:tabular-nums}
 #detail .model div span:last-child{color:var(--text)}
+#detail .model div.stack{flex-direction:column;align-items:flex-start;gap:0}
+#detail .model div.stack span:last-child{color:var(--accent);font-weight:700}
 #detail ol{margin:0;padding-left:20px;font-size:13px}
 #detail ol li{margin-bottom:5px}
 #detail .note{font-size:12px;color:var(--muted);margin-top:6px}
 #detail .why{font-size:13px;border-left:3px solid var(--accent);padding:5px 10px;margin:10px 0 0;background:rgba(85,214,190,.07)}
+#detail .whyfarm{font-size:13px;border-left:3px solid var(--violet);padding:5px 10px;margin:8px 0 0;background:rgba(139,124,255,.08)}
+#detail .model div.cap span:last-child{color:#FFC442;font-weight:700}
 #detail .confline{font-size:13px;margin:8px 0 0}
 #detail .flag{font-size:13px;color:#FFC442;margin:8px 0 0}
 #detail .risks{font-size:12px;color:var(--muted);margin:8px 0 0}
@@ -122,4 +126,4 @@ td.pos{color:var(--pos)} td.neg{color:var(--neg)}
    and the grow-ins render at their final size instead of mid-flight. */
 .still *{animation-play-state:paused !important}
 .still .bar .fill,.still .hist .col{animation:none !important}
-@media (max-width:1000px){main{grid-template-columns:1fr}.summary{grid-template-columns:1fr}.hero{grid-template-columns:1fr}}
+@media (max-width:1000px){main{grid-template-columns:1fr}.summary{grid-template-columns:1fr}.hero{grid-template-columns:1fr}header{flex-wrap:wrap;height:auto;min-height:64px;padding:10px 0}.meta{flex-basis:100%}}

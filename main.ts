@@ -6,7 +6,7 @@
 // dashboard/ and screenshots/ to /output, writes the dashboard's data file (data.js) into
 // /output, and writes /output/dossier.json with the vendored make.fun library.
 //
-// The value model (peer-multiple-3, revision 1). A pre-token protocol is worth what its own
+// The value model (peer-multiple-3, revision 2). A pre-token protocol is worth what its own
 // category's liquid tokened protocols say a dollar of TVL is worth, adjusted for its momentum
 // and for how long it has run with no token:
 //
@@ -20,16 +20,32 @@
 //   Y       clamp(1 + 0.08 x sqrt(years), 1.00, 1.40), years being the time since listed_at
 //           against the snapshot's as_of, in 365.25-day years; an unlisted date scores the
 //           median tokenless age, 1.41 years (Y about 1.095), stated openly on the page
+//   cap     the pre-discount value never exceeds half the protocol's TVL: when
+//           TVL x M x G x Y is above 0.5 x TVL it is capped there, and the row's confidence
+//           is lowered one tier. The cap is shown in the detail model section.
 //   confidence  High when M came from the protocol's own category, Medium from its parent
-//           group, Low from the global median. A Low row's implied value is halved (x0.5):
-//           the multiple rests on no peer from its own corner of the market, so the value
-//           carries a visible uncertainty haircut instead of a silent one.
+//           group, Low from the global median. A category multiple from fewer than 5 peers
+//           is lowered one tier (a median of 3-4 values is thin evidence), and a row the
+//           value cap binds on is lowered one more tier. A Low row's implied value is
+//           halved (x0.5): the multiple rests on no peer from its own corner of the
+//           market, so the value carries a visible uncertainty haircut instead of a
+//           silent one. The low/base/high range from the peer quartiles is shown in the
+//           detail view alongside the discounted value.
+//   curator     a Risk Curators row's TVL is managed vault deposits, not protocol-owned
+//           TVL, so its value is halved again (x0.5) on top of the other discounts.
 //   feasibility  a protocol that is itself a chain, or the same product family as a token
-//           that already trades (matching name stem), is flagged unlikely to launch a
-//           token; its implied value is halved again (x0.5) so it ranks below peers of
-//           similar size. Flagged rows stay on the board — a flagged watchlist slug is
-//           never excluded — and are listed with reasons in the ranked-out area.
-//   implied max(1, round(tvl_usd x M x G x Y x confidence_discount x feasibility_discount))
+//           that already trades (a name stem shared with a tokened protocol, as a prefix
+//           token sequence), is flagged unlikely to launch a token; its implied value is
+//           halved again (x0.5) so it ranks below peers of similar size. A protocol whose
+//           name itself carries a token that already trades — a stablecoin ticker (USD in
+//           the name) or a derivative token ticker (a lowercase prefix plus a capitals
+//           ticker, or a Y- yield variant) — is confirmed tokened: it leaves the board
+//           for the "already has a token" area, unless it is on the watchlist, in which
+//           case it is flagged like the likely ones. Flagged rows stay on the board — a
+//           flagged watchlist slug is never excluded — and are listed with reasons in the
+//           ranked-out area.
+//   implied max(1, round(min(TVL x M x G x Y, 0.5 x TVL) x confidence_discount
+//           x feasibility_discount x curator_discount))
 //
 // The board is every pre-token protocol that passes the watchlist's own exclusion rule:
 // no wrapped, staked or bridged product of a token that already trades, no exchange, no
@@ -132,6 +148,14 @@ const MEDIAN_AGE_YEARS = 1.41;
 const RATIO_TRIM_HIGH = 20;
 /** A category needs this many liquid peers to supply its own median. */
 const MIN_CATEGORY_PEERS = 3;
+/** A category multiple from fewer than this many peers is thin evidence: one confidence tier down. */
+const FULL_CONFIDENCE_MIN_PEERS = 5;
+/** The ceiling on a row's pre-discount implied value as a share of its TVL. */
+const VALUE_CAP = 0.5;
+/** The category whose TVL is managed vault deposits, not protocol-owned TVL. */
+const CURATOR_CATEGORY = 'Risk Curators';
+/** The extra discount a Risk Curators row takes for its curated-deposit TVL. */
+const CURATOR_DISCOUNT = 0.5;
 
 /** The parent groups the fallback chain merges thin categories into (stated on the dashboard). */
 const GROUPS: Record<string, string[]> = {
@@ -161,6 +185,15 @@ function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/** The lower and upper quartiles of a non-empty list (Tukey: medians of the halves). */
+function quartiles(values: number[]): { q1: number; q3: number } {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const lower = sorted.slice(0, mid);
+  const upper = sorted.length % 2 === 1 ? sorted.slice(mid + 1) : sorted.slice(mid);
+  return { q1: median(lower), q3: median(upper) };
 }
 
 /** A whole day count from `from` to `to`, clamped at zero; null when either date is absent or bad. */
@@ -216,26 +249,30 @@ function groupOf(category: string | null): string | null {
   return null;
 }
 
-/** The peer multiple for a category, with the tier that supplied it and how many peers it used. */
+/** The peer multiple for a category, with the tier that supplied it, how many peers it used,
+ *  and the quartiles of those peers (for the low/base/high range in the detail view). */
 function multipleFor(
   category: string | null,
   byCategory: Map<string, number[]>,
   byGroup: Map<string, number[]>,
   globalMedian: number,
-  allPeers: number,
-): { multiple: number; source: string; peerCount: number } {
+  allPeers: number[],
+): { multiple: number; source: string; peerCount: number; q1: number; q3: number } {
   const own = category === null ? [] : byCategory.get(category) ?? [];
   if (own.length >= MIN_CATEGORY_PEERS) {
-    return { multiple: clampMultiple(median(own)), source: 'category', peerCount: own.length };
+    const { q1, q3 } = quartiles(own);
+    return { multiple: clampMultiple(median(own)), source: 'category', peerCount: own.length, q1: clampMultiple(q1), q3: clampMultiple(q3) };
   }
   const group = groupOf(category);
   if (group !== null) {
     const grouped = byGroup.get(group) ?? [];
     if (grouped.length >= MIN_CATEGORY_PEERS) {
-      return { multiple: clampMultiple(median(grouped)), source: `group:${group}`, peerCount: grouped.length };
+      const { q1, q3 } = quartiles(grouped);
+      return { multiple: clampMultiple(median(grouped)), source: `group:${group}`, peerCount: grouped.length, q1: clampMultiple(q1), q3: clampMultiple(q3) };
     }
   }
-  return { multiple: clampMultiple(globalMedian), source: 'global', peerCount: allPeers };
+  const { q1, q3 } = quartiles(allPeers);
+  return { multiple: clampMultiple(globalMedian), source: 'global', peerCount: allPeers.length, q1: clampMultiple(q1), q3: clampMultiple(q3) };
 }
 
 function clampMultiple(m: number): number {
@@ -250,6 +287,11 @@ function confidenceFor(source: string): Confidence {
   if (source === 'category') return 'High';
   if (source.startsWith('group:')) return 'Medium';
   return 'Low';
+}
+
+/** One confidence tier down, floored at Low. */
+function downgrade(c: Confidence): Confidence {
+  return c === 'High' ? 'Medium' : 'Low';
 }
 
 /** The sort key of a confidence tier: High outranks Medium outranks Low. */
@@ -272,14 +314,37 @@ function nameStem(name: string): string {
 
 /** Why a pre-token protocol is unlikely ever to launch a token, or null. Snapshot fields
  *  only: a chain is a chain-native feature (any token would be the chain's own asset),
- *  and a protocol whose name stem matches a tokened protocol's stem is the same product
- *  family that already trades. On this snapshot the stem rule fires on no board row —
- *  its three matches are already excluded by category — and the chain rule flags four.
- *  A flagged row stays on the board: a flagged watchlist slug is never excluded. */
+ *  and a protocol whose name stem shares a tokened protocol's stem as a prefix token
+ *  sequence is the same product family that already trades. On this snapshot the stem
+ *  rule fires on no board row, and the chain rule flags four. A flagged row stays on the
+ *  board: a flagged watchlist slug is never excluded. */
 function feasibilityReason(p: SnapshotProtocol, tokenedStems: Set<string>): string | null {
   if (p.category === 'Chain') return "chain itself: any token would be the chain's native asset, not a protocol launch";
   const stem = nameStem(p.name);
-  if (stem.length > 0 && tokenedStems.has(stem)) return 'same product family already trades under this name';
+  if (stem.length === 0) return null;
+  const words = stem.split(' ');
+  for (const ts of tokenedStems) {
+    const twords = ts.split(' ');
+    const prefix = twords.length <= words.length && twords.every((w, i) => w === words[i]);
+    const contained = words.length <= twords.length && words.every((w, i) => w === twords[i]);
+    if (prefix || contained) return 'same product family already trades under this name';
+  }
+  return null;
+}
+
+/** A word in a name that names a derivative token: a lowercase prefix on a capitals
+ *  ticker (dTAO, avETH, stHYPE, afLP), or a Y- yield variant (YUSD, YBTC). */
+const DERIV_TICKER = /\b(?:[a-z]{1,3}[A-Z]{2,6}|Y[A-Z]{2,5})\b/;
+
+/** Why a pre-token protocol's token is confirmed to already exist, or null. Snapshot
+ *  fields only: a stablecoin ticker in the name (USD, any case — USDD, thUSD, YUSD,
+ *  avUSD, USDCx, FIUSD, ftUSD) is a dollar token that already trades, and a derivative
+ *  token ticker in the name is a staked, wrapped or yield version of a token that
+ *  already trades. No protocol name is listed here: the test is the shape of the name,
+ *  and it fires on every row whose name carries such a ticker. */
+function tokenEvidence(p: SnapshotProtocol): string | null {
+  if (/usd/i.test(p.name)) return 'stablecoin ticker in the name: the dollar token already trades';
+  if (DERIV_TICKER.test(p.name)) return 'derivative token ticker in the name: the token already trades';
   return null;
 }
 
@@ -301,6 +366,8 @@ function whySentence(
   confidence: Confidence,
   confidenceDiscount: number,
   unlikely: string | null,
+  valueCapped: boolean,
+  curatorDiscount: number,
 ): string {
   const sourceText =
     source === 'category'
@@ -311,6 +378,8 @@ function whySentence(
   return (
     `Ranked #${rank} on ${moneyShort(p.tvl_usd)} TVL with a ${multiple.toFixed(3)} multiple from ${sourceText}; ` +
     `${confidence} confidence${confidenceDiscount < 1 ? ', so the implied value is halved' : ', no discount applied'}` +
+    `${valueCapped ? '; the value is capped at half of TVL' : ''}` +
+    `${curatorDiscount < 1 ? '; curated-deposit TVL, so the value is halved again' : ''}` +
     `${unlikely === null ? '' : '; flagged unlikely to launch a token, so the value is halved again'}.`
   );
 }
@@ -344,6 +413,8 @@ interface BoardRow {
     multiple: number;
     multiple_source: string;
     peer_count: number;
+    peer_q1: number;
+    peer_q3: number;
     growth_pct: number;
     growth_multiplier: number;
     maturity_multiplier: number;
@@ -351,10 +422,15 @@ interface BoardRow {
     confidence: Confidence;
     confidence_discount: number;
     feasibility_discount: number;
+    curator_discount: number;
+    value_cap: number | null;
+    range_low_usd: number;
+    range_high_usd: number;
   };
   confidence: Confidence;
   confidence_rank: number;
   unlikely_reason: string | null;
+  value_capped: boolean;
   why: string;
   farm_steps: string[];
   farm: FarmSummary;
@@ -373,6 +449,8 @@ interface RadarRow {
   multiple: number;
   multiple_source: string;
   peer_count: number;
+  peer_q1: number;
+  peer_q3: number;
   growth_multiplier: number;
   maturity_multiplier: number;
   age_days: number | null;
@@ -380,6 +458,10 @@ interface RadarRow {
   confidence_rank: number;
   confidence_discount: number;
   feasibility_discount: number;
+  curator_discount: number;
+  value_capped: boolean;
+  range_low_usd: number;
+  range_high_usd: number;
   unlikely_reason: string | null;
   why: string;
   farm_steps: string[];
@@ -586,11 +668,34 @@ const MAJOR_ASSET: Record<string, string> = {
   Polygon: 'POL',
   Starknet: 'STRK',
   Chiliz: 'CHZ',
+  Bittensor: 'TAO',
+  Provenance: 'HASH',
+  Monad: 'MON',
+  Ink: 'ETH',
+  Unichain: 'ETH',
+  Optimism: 'ETH',
+  Berachain: 'BERA',
+  Sonic: 'S',
+  Mantle: 'MNT',
+  Scroll: 'ETH',
+  'Plume Mainnet': 'PLUME',
+  Katana: 'KAT',
+  Corn: 'BTC',
+  Morph: 'ETH',
 };
+
+/** The asset a lending plan borrows against the supply: the other side of the position —
+ *  a USD stablecoin when the supply is the chain's major asset, the chain's native asset
+ *  when the supply itself is a stablecoin (borrowing the same asset back proves nothing). */
+const USD_STABLECOIN = 'a USD stablecoin';
+
+function borrowAssetFor(p: SnapshotProtocol): string {
+  return assetFor(p) === USD_STABLECOIN ? `the native asset of ${chainOf(p)}` : USD_STABLECOIN;
+}
 
 /** The major asset of a protocol's first chain. */
 function assetFor(p: SnapshotProtocol): string {
-  return MAJOR_ASSET[chainOf(p)] ?? 'a USD stablecoin';
+  return MAJOR_ASSET[chainOf(p)] ?? USD_STABLECOIN;
 }
 
 /** A rough gas price in dollars for one on-chain action on a chain. */
@@ -632,7 +737,7 @@ interface FarmTemplate {
 
 const FARM_TEMPLATES: Record<string, FarmTemplate> = {
   'Risk Curators': {
-    main: "Deposit {capital} in {asset} into a {name} vault on {chain} curated by {name} after reading the curator's published mandate and fee terms, then confirm the vault share mint in your wallet. Cost: ${capital} deposited. Time: 20 min.",
+    main: "Deposit {capital} in {asset} into {article} {name} vault on {chain} curated by {name} after reading the curator's published mandate and fee terms, then confirm the vault share mint in your wallet. Cost: ${capital} deposited. Time: 20 min.",
     second: "Check the vault's published holdings to confirm the underlying is {asset}, read the fee schedule, and record the vault address. Cost: gas only. Time: 10 min.",
   },
   'Onchain Capital Allocator': {
@@ -644,19 +749,19 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Check the pool's published fee tier and confirm the LP token balance in your wallet, then record the pool address before adding more. Cost: gas only. Time: 10 min.",
   },
   RWA: {
-    main: "Mint {capital} in a {name} tokenized asset on {chain} after reading its published eligibility and redemption terms, then confirm the token appears in your wallet. Cost: ${capital} deposited. Time: 30 min.",
+    main: "Mint {capital} in {article} {name} tokenized asset on {chain} after reading its published eligibility and redemption terms, then confirm the token appears in your wallet. Cost: ${capital} deposited. Time: 30 min.",
     second: "Read the published redemption window and any lock-up, then hold the token without trading it. Cost: $0. Time: 10 min.",
   },
   Lending: {
     main: "Supply {capital} in {asset} to {whereOn}, confirm the receipt token, and record the market address. Cost: ${capital} deposited. Time: 15 min.",
-    second: "Borrow a small amount of a USD stablecoin against the supply to test the borrow path, then repay it and confirm the supply is intact. Cost: gas only. Time: 15 min.",
+    second: "Borrow a small amount of {borrowAsset} against the supply to test the borrow path, then repay it and confirm the supply is intact. Cost: gas only. Time: 15 min.",
   },
   Yield: {
-    main: "Deposit {capital} in {asset} into a {name} vault on {chain} after checking its published strategy and withdrawal terms, then confirm the vault token mint. Cost: ${capital} deposited. Time: 20 min.",
+    main: "Deposit {capital} in {asset} into {article} {name} vault on {chain} after checking its published strategy and withdrawal terms, then confirm the vault token mint. Cost: ${capital} deposited. Time: 20 min.",
     second: "Read the vault's published yield source and withdrawal window, then confirm the position in the protocol's own interface. Cost: gas only. Time: 10 min.",
   },
   'Yield Aggregator': {
-    main: "Deposit {capital} in {asset} into a {name} vault on {chain} after checking its published strategy and withdrawal terms, then confirm the vault token mint. Cost: ${capital} deposited. Time: 20 min.",
+    main: "Deposit {capital} in {asset} into {article} {name} vault on {chain} after checking its published strategy and withdrawal terms, then confirm the vault token mint. Cost: ${capital} deposited. Time: 20 min.",
     second: "Read the vault's published yield source and withdrawal window, then confirm the position in the protocol's own interface. Cost: gas only. Time: 10 min.",
   },
   Derivatives: {
@@ -668,7 +773,7 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Check the published liquidation ratio and stability fee, then keep the ratio well above the liquidation line. Cost: $0. Time: 10 min.",
   },
   'Basis Trading': {
-    main: "Deposit {capital} in a USD stablecoin into a {name} basis strategy on {chain} after reading its published hedge and fee terms, then confirm both legs. Cost: ${capital} deposited. Time: 30 min.",
+    main: "Deposit {capital} in a USD stablecoin into {article} {name} basis strategy on {chain} after reading its published hedge and fee terms, then confirm both legs. Cost: ${capital} deposited. Time: 30 min.",
     second: "Check the strategy's published funding-rate exposure and withdrawal terms, then confirm the position in the protocol's own interface. Cost: gas only. Time: 10 min.",
   },
   Chain: {
@@ -676,7 +781,7 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Try one published native feature of the chain with a small amount and record the receipt. Cost: gas only. Time: 10 min.",
   },
   'Liquidity Manager': {
-    main: "Deposit {capital} in {asset} into a {name} managed position on {chain} after reading its published range and fee terms, then confirm the position token. Cost: ${capital} deposited. Time: 20 min.",
+    main: "Deposit {capital} in {asset} into {article} {name} managed position on {chain} after reading its published range and fee terms, then confirm the position token. Cost: ${capital} deposited. Time: 20 min.",
     second: "Check the published rebalance rules and withdrawal terms, then confirm the position in the protocol's own interface. Cost: gas only. Time: 10 min.",
   },
   'Staking Pool': {
@@ -684,7 +789,7 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Check the published validator set and unbonding period before adding more, and confirm the stake shows in the protocol's own interface. Cost: gas only. Time: 10 min.",
   },
   'Prediction Market': {
-    main: "Buy {capital} in a {name} outcome share on {chain} at a published price, confirm the position, and record the market resolution date. Cost: ${capital} deposited. Time: 15 min.",
+    main: "Buy {capital} in {article} {name} outcome share on {chain} at a published price, confirm the position, and record the market resolution date. Cost: ${capital} deposited. Time: 15 min.",
     second: "Read the market's published resolution rules and expiry, then confirm the share balance in your wallet. Cost: $0. Time: 10 min.",
   },
   'Stablecoin Wrapper': {
@@ -700,7 +805,7 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Check the published withdrawal window and any minimums, then test a small withdrawal before adding more. Cost: gas only. Time: 10 min.",
   },
   Farm: {
-    main: "Deposit {capital} in {asset} into a {name} farm on {chain} after checking its published emission and lock terms, then confirm the staked LP position. Cost: ${capital} deposited. Time: 20 min.",
+    main: "Deposit {capital} in {asset} into {article} {name} farm on {chain} after checking its published emission and lock terms, then confirm the staked LP position. Cost: ${capital} deposited. Time: 20 min.",
     second: "Read the published lock-up and emission schedule, then confirm the staked balance in the protocol's own interface. Cost: $0. Time: 10 min.",
   },
   'Leveraged Farming': {
@@ -708,7 +813,7 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Keep the leverage at the lowest published setting and record the liquidation price shown. Cost: $0. Time: 10 min.",
   },
   'Anchor BTC': {
-    main: "Mint or deposit {capital} in BTC into a {whereOn} anchor position after reading its published custody and redemption terms, then confirm the receipt token. Cost: ${capital} deposited. Time: 25 min.",
+    main: "Mint or deposit {capital} in BTC into {article} {whereOn} anchor position after reading its published custody and redemption terms, then confirm the receipt token. Cost: ${capital} deposited. Time: 25 min.",
     second: "Check the published redemption window and backing, then confirm the receipt in your wallet. Cost: gas only. Time: 10 min.",
   },
   'Dual-Token Stablecoin': {
@@ -716,7 +821,7 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Test a small redemption back to the underlying to confirm the peg path works, then re-mint. Cost: gas only. Time: 10 min.",
   },
   'Decentralized BTC': {
-    main: "Mint or acquire {capital} in a {name} decentralized BTC representation on {chain} after reading its published collateral and redemption terms, then confirm the token. Cost: ${capital} deposited. Time: 25 min.",
+    main: "Mint or acquire {capital} in {article} {name} decentralized BTC representation on {chain} after reading its published collateral and redemption terms, then confirm the token. Cost: ${capital} deposited. Time: 25 min.",
     second: "Check the published collateral backing and redemption window, then confirm the token in your wallet. Cost: gas only. Time: 10 min.",
   },
   'Cross Chain Bridge': {
@@ -728,7 +833,7 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Check the published liquidation threshold and keep the position well above it, then record the market address. Cost: $0. Time: 10 min.",
   },
   'CDP Manager': {
-    main: "Create or adjust a {name} CDP on {chain} with {capital} in {asset} as collateral, mint the minimum test amount, and record the published stability fee and ratio. Cost: ${capital} deposited. Time: 25 min.",
+    main: "Create or adjust {article} {name} CDP on {chain} with {capital} in {asset} as collateral, mint the minimum test amount, and record the published stability fee and ratio. Cost: ${capital} deposited. Time: 25 min.",
     second: "Check the published liquidation ratio and keep the collateral ratio well above it. Cost: $0. Time: 10 min.",
   },
   Payments: {
@@ -748,19 +853,19 @@ const FARM_TEMPLATES: Record<string, FarmTemplate> = {
     second: "Read the published claim process and exclusions, then confirm the policy in the protocol's own interface. Cost: $0. Time: 10 min.",
   },
   'Crypto Card Issuer': {
-    main: "Load {capital} in {asset} into a {name} card account on {chain} after reading its published fees and limits, then confirm the spendable balance. Cost: ${capital} deposited. Time: 20 min.",
+    main: "Load {capital} in {asset} into {article} {name} card account on {chain} after reading its published fees and limits, then confirm the spendable balance. Cost: ${capital} deposited. Time: 20 min.",
     second: "Check the published spending limits and top-up terms, then test one small payment. Cost: gas only. Time: 10 min.",
   },
   'Uncollateralized Lending': {
-    main: "Supply {capital} in {asset} to a {name} credit pool on {chain} only after reading its published underwriting and loss terms, then confirm the pool position. Cost: ${capital} deposited. Time: 20 min.",
+    main: "Supply {capital} in {asset} to {article} {name} credit pool on {chain} only after reading its published underwriting and loss terms, then confirm the pool position. Cost: ${capital} deposited. Time: 20 min.",
     second: "Check the published borrower set and loss-sharing rules, then keep the supply small relative to the pool. Cost: $0. Time: 10 min.",
   },
   Indexes: {
-    main: "Mint or buy {capital} in a {name} index token on {chain} after reading its published composition and rebalance rules, then confirm the token in your wallet. Cost: ${capital} deposited. Time: 15 min.",
+    main: "Mint or buy {capital} in {article} {name} index token on {chain} after reading its published composition and rebalance rules, then confirm the token in your wallet. Cost: ${capital} deposited. Time: 15 min.",
     second: "Check the published holdings and rebalance schedule, then confirm the token balance. Cost: $0. Time: 10 min.",
   },
   'Interest Rate Derivatives': {
-    main: "Open a {capital} position in a {name} rate product on {chain} after reading its published payout and margin rules, then confirm the contract position. Cost: ${capital} deposited. Time: 25 min.",
+    main: "Open a {capital} position in {article} {name} rate product on {chain} after reading its published payout and margin rules, then confirm the contract position. Cost: ${capital} deposited. Time: 25 min.",
     second: "Check the published expiry and settlement terms, then record the position ID. Cost: $0. Time: 10 min.",
   },
   __generic: {
@@ -776,6 +881,7 @@ interface FarmSummary {
   time: string;
   evidence: string;
   risks: string;
+  why_farm: string;
 }
 
 /** The evidence label every plan carries: the snapshot has no field for a points program,
@@ -790,7 +896,7 @@ const FARM_RISKS = 'Contract risk; funds can lock up; a token may never launch.'
  * names: the two actions follow the category, the deposit follows the TVL tier, the
  * holding window follows the age, and the cost follows the chain's gas price.
  */
-function farmPlan(p: SnapshotProtocol, age: number | null): { steps: FarmStep[]; summary: FarmSummary } {
+function farmPlan(p: SnapshotProtocol, age: number | null, confidence: Confidence, peerCount: number): { steps: FarmStep[]; summary: FarmSummary } {
   const chain = chainOf(p);
   const capital = capitalFor(p);
   const hold = holdDaysFor(age);
@@ -799,7 +905,8 @@ function farmPlan(p: SnapshotProtocol, age: number | null): { steps: FarmStep[];
   const nameHasChain = p.chains.length > 0 && p.name.toLowerCase().includes(chain.toLowerCase());
   const where = p.chains.length === 0 || nameHasChain ? p.name : `${p.name} ${chain}`;
   const whereOn = p.chains.length === 0 || nameHasChain ? p.name : `${p.name} on ${chain}`;
-  const values = { name: p.name, chain, asset: assetFor(p), capital: String(capital), holdDays: String(hold), where, whereOn };
+  const article = /^[aeiou]/i.test(p.name.trim()) ? 'an' : 'a';
+  const values = { name: p.name, chain, asset: assetFor(p), capital: String(capital), holdDays: String(hold), where, whereOn, article, borrowAsset: borrowAssetFor(p) };
   const template = FARM_TEMPLATES[p.category ?? ''] ?? FARM_TEMPLATES.__generic!;
   const steps: FarmStep[] = [
     { text: 'Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.', cost: 'under $3 of gas for the first transaction', time: '5 minutes' },
@@ -808,12 +915,19 @@ function farmPlan(p: SnapshotProtocol, age: number | null): { steps: FarmStep[];
     { text: fill('Hold the position for at least {holdDays} days so the position is a real, lasting one rather than a same-day entry and exit.', values), cost: `the $${capital} stays in the position`, time: `${hold} days` },
     { text: "Check the position in the protocol's own interface, confirm the balances and the exit path, and write the wallet, the dates and every transaction in a farm log. Do not add funds on the promise of a reward: there is no confirmed program.", cost: '$0', time: '15 minutes' },
   ];
+  const whyFarm =
+    confidence === 'High'
+      ? `Worth farming: the value rests on ${peerCount} peers in its own category — the strongest evidence on this board.`
+      : confidence === 'Medium'
+        ? `Worth farming with care: the value rests on ${peerCount} peers from its parent group, not its own category.`
+        : 'A speculative position: the value rests on the global median, not on peers from its own category — the weakest evidence on this board.';
   const summary: FarmSummary = {
     capital_usd: capital,
     cost_usd: gasFor(p) * 3 + 1,
     time: `${hold} days + about 1 hour`,
     evidence: FARM_EVIDENCE,
     risks: FARM_RISKS,
+    why_farm: whyFarm,
   };
   return { steps, summary };
 }
@@ -846,29 +960,63 @@ function buildBoard(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
 
   const excluded: ExcludedRow[] = [];
   const chosen: SnapshotProtocol[] = [];
+  // How many rows each rule flags, for the build log: the category rule, the name rule,
+  // and the confirmed-token rule are counted separately.
+  const ruleCounts = { category: 0, name: 0, token: 0, unlikely: 0 };
   for (const p of snapshot.protocols) {
     if (!isPreToken(p)) continue;
     const reason = exclusionReason(p);
     if (reason !== null) {
       excluded.push({ slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd, reason });
+      if (reason.startsWith('category')) ruleCounts.category++;
+      else ruleCounts.name++;
+      continue;
+    }
+    // A name that itself carries a token that already trades is confirmed tokened, not
+    // pre-token: it leaves the board for the ranked-out area. A watchlist slug is never
+    // excluded — it is flagged below and stays ranked, so coverage cannot drop.
+    const token = tokenEvidence(p);
+    if (token !== null && !snapshot.watchlist.includes(p.slug)) {
+      excluded.push({ slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd, reason: token });
+      ruleCounts.token++;
       continue;
     }
     chosen.push(p);
   }
 
   const scored = chosen.map((p) => {
-    const { multiple, source, peerCount } = multipleFor(p.category, byCategory, byGroup, globalMedian, peers.peers.length);
+    const { multiple, source, peerCount, q1, q3 } = multipleFor(p.category, byCategory, byGroup, globalMedian, allRatios);
     const { implied: rawImplied, growthPct, growthMult, maturityMult, age } = impliedValue(p, snapshot.as_of, multiple);
-    const confidence = confidenceFor(source);
+    // The value cap binds first, on the pre-discount value: a protocol cannot be worth
+    // more than half its own TVL, whatever its peers say. The cap is applied before any
+    // discount, and it lowers confidence one tier.
+    const valueCapped = rawImplied > VALUE_CAP * p.tvl_usd;
+    const cappedBase = Math.min(rawImplied, VALUE_CAP * p.tvl_usd);
+    let confidence = confidenceFor(source);
+    // A category multiple from fewer than 5 peers is thin evidence: one tier down.
+    if (source === 'category' && peerCount < FULL_CONFIDENCE_MIN_PEERS) confidence = downgrade(confidence);
+    if (valueCapped) confidence = downgrade(confidence);
     const confidenceDiscount = CONFIDENCE_DISCOUNT[confidence];
-    const unlikely = feasibilityReason(p, tokenedStems);
+    // A confirmed-tokened watchlist row is flagged, never excluded: its name says the
+    // token already trades, so it is unlikely to launch one.
+    const token = tokenEvidence(p);
+    const unlikely = token !== null ? token : feasibilityReason(p, tokenedStems);
+    if (unlikely !== null) ruleCounts.unlikely++;
     const feasibilityDiscount = unlikely === null ? 1 : FEASIBILITY_DISCOUNT;
-    const implied = Math.max(1, Math.round(rawImplied * confidenceDiscount * feasibilityDiscount));
-    return { p, implied, growthPct, growthMult, maturityMult, age, multiple, source, peerCount, confidence, confidenceDiscount, feasibilityDiscount, unlikely };
+    const curatorDiscount = p.category === CURATOR_CATEGORY ? CURATOR_DISCOUNT : 1;
+    const implied = Math.max(1, Math.round(cappedBase * confidenceDiscount * feasibilityDiscount * curatorDiscount));
+    // The peer quartile range, discounted the same way as the value, for the detail view.
+    const rangeLow = Math.max(1, Math.round(Math.min(p.tvl_usd * q1 * growthMult * maturityMult, VALUE_CAP * p.tvl_usd) * confidenceDiscount * feasibilityDiscount * curatorDiscount));
+    const rangeHigh = Math.max(1, Math.round(Math.min(p.tvl_usd * q3 * growthMult * maturityMult, VALUE_CAP * p.tvl_usd) * confidenceDiscount * feasibilityDiscount * curatorDiscount));
+    return { p, implied, growthPct, growthMult, maturityMult, age, multiple, source, peerCount, q1, q3, confidence, confidenceDiscount, feasibilityDiscount, curatorDiscount, valueCapped, rangeLow, rangeHigh, unlikely };
   });
+  console.log(
+    `token radar: rules flagged — category ${ruleCounts.category} rows, name ${ruleCounts.name} rows, ` +
+    `confirmed token ${ruleCounts.token} rows moved to already-has-a-token, unlikely ${ruleCounts.unlikely} rows`,
+  );
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   const board: BoardRow[] = scored.map((s, i) => {
-    const plan = farmPlan(s.p, s.age);
+    const plan = farmPlan(s.p, s.age, s.confidence, s.peerCount);
     return {
       rank: i + 1,
       slug: s.p.slug,
@@ -888,6 +1036,8 @@ function buildBoard(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
         multiple: round4(s.multiple),
         multiple_source: s.source,
         peer_count: s.peerCount,
+        peer_q1: round4(s.q1),
+        peer_q3: round4(s.q3),
         growth_pct: round4(s.growthPct),
         growth_multiplier: round4(s.growthMult),
         maturity_multiplier: round4(s.maturityMult),
@@ -895,11 +1045,16 @@ function buildBoard(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
         confidence: s.confidence,
         confidence_discount: s.confidenceDiscount,
         feasibility_discount: s.feasibilityDiscount,
+        curator_discount: s.curatorDiscount,
+        value_cap: s.valueCapped ? VALUE_CAP : null,
+        range_low_usd: s.rangeLow,
+        range_high_usd: s.rangeHigh,
       },
       confidence: s.confidence,
       confidence_rank: CONFIDENCE_RANK[s.confidence],
       unlikely_reason: s.unlikely,
-      why: whySentence(i + 1, s.p, s.multiple, s.source, s.peerCount, s.confidence, s.confidenceDiscount, s.unlikely),
+      value_capped: s.valueCapped,
+      why: whySentence(i + 1, s.p, s.multiple, s.source, s.peerCount, s.confidence, s.confidenceDiscount, s.unlikely, s.valueCapped, s.curatorDiscount),
       farm_steps: plan.steps.map(stepText),
       farm: plan.summary,
     };
@@ -965,6 +1120,10 @@ function radarRow(row: BoardRow): RadarRow {
     confidence_rank: row.confidence_rank,
     confidence_discount: row.model.confidence_discount,
     feasibility_discount: row.model.feasibility_discount,
+    curator_discount: row.model.curator_discount,
+    value_capped: row.value_capped,
+    range_low_usd: row.model.range_low_usd,
+    range_high_usd: row.model.range_high_usd,
     unlikely_reason: row.unlikely_reason,
     why: row.why,
     farm_steps: row.farm_steps,
@@ -980,20 +1139,24 @@ function buildRadar(snapshot: Snapshot, peers: PeersFile): { board: BoardRow[]; 
   const early = board.filter((r) => !snapshot.watchlist.includes(r.slug)).length;
   const diverged = peers.peers.filter((p) => p.diverged).length;
   const methodology =
-    'Implied value = TVL x peer multiple x growth x maturity. ' +
+    'Implied value = TVL x peer multiple x growth x maturity, capped at half of TVL, then discounted. ' +
     'Peer multiple = median market-cap/TVL of liquid tokened peers in the same category (3 or more peers), ' +
     'else the parent-group median, else the global median; clamped [0.05, 5.0]. ' +
     'Growth = clamp(1 + 7-day TVL change / 100, 0.75, 1.35). ' +
     'Maturity = 1 + 0.08 x sqrt(age in years), clamped [1.00, 1.40]; no listing date uses the median tokenless age of 1.41 years. ' +
+    'Value cap: the pre-discount value never exceeds 0.5 x TVL; when the cap binds it is shown in the detail model section and confidence drops one tier. ' +
     'Confidence follows the multiple: a category multiple is High, a parent-group multiple Medium, a global multiple Low — and a Low row’s implied value is halved (x0.5) to show the weak evidence. ' +
+    'A category multiple from fewer than 5 peers is thin evidence, so confidence drops one tier. ' +
+    'Risk Curators’ TVL is managed vault deposits, not protocol-owned TVL, so a curator row’s value is halved again (x0.5). ' +
     'A protocol that is itself a chain, or the same product family as a token that already trades, is flagged unlikely to launch a token and its value is halved again (x0.5); flagged rows stay ranked and are listed apart with reasons. ' +
+    'A protocol whose name itself carries a token that already trades — a stablecoin ticker, or a derivative token ticker — leaves the board for the already-has-a-token area, unless it is on the watchlist, in which case it is flagged like the likely ones and stays ranked. ' +
     'Wrapped, staked, bridged and exchange products are never ranked; they are shown apart as tokens that already exist. ' +
     'Farm plans are per-category actions with a deposit scaled by TVL tier, a cost and time estimate, and an honest evidence label: no confirmed points program, a speculative position. ' +
     'CoinGecko (4 Dec 2026) verified peer market caps and 24h volume: a peer counts only with 24h volume above zero, ' +
     'a market cap more than 25% from the snapshot keeps the snapshot value, and a ratio above 20 is trimmed. ' +
     'A protocol records no token means its DefiLlama record carries none, never that it has none.';
   const methodology_short =
-    'Implied value = TVL x peer multiple x growth x maturity; Low-confidence rows are halved, unlikely launches halved again.';
+    'Implied value = TVL x peer multiple x growth x maturity, capped at 0.5 x TVL; Low-confidence rows are halved, curators and unlikely launches halved again.';
   const radar: RadarData = {
     as_of: snapshot.as_of,
     source: snapshot.source,
