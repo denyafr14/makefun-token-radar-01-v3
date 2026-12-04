@@ -1,62 +1,86 @@
 /* Token Radar v3 — deep-space theme (Long Tail launchpad-survival palette:
-   dark purple/blue space, teal planet glow, violet orbit rings). All images are
-   local files under assets/, referenced by relative path; no network anywhere. */
+   dark purple/blue space, teal planet glow, violet orbit rings). Fonts are local
+   WOFF2 (Orbitron display + Space Grotesk body, OFL); all images are local
+   files; no network anywhere. */
+@font-face{font-family:'Orbitron';src:url(orbitron.woff2) format('woff2');font-weight:400 900;font-style:normal;font-display:swap}
+@font-face{font-family:'Space Grotesk';src:url(space-grotesk.woff2) format('woff2');font-weight:300 700;font-style:normal;font-display:swap}
 :root{
   --bg:#070812; --surface:rgba(16,20,44,.86); --surface2:rgba(12,17,36,.92);
   --text:#F2F5F8; --muted:#A6B0BE;
   --accent:#55D6BE; --violet:#8B7CFF; --pos:#3ED598; --neg:#FF6B6B;
   --border:rgba(139,124,255,.28); --border-soft:rgba(139,124,255,.16);
+  --font-display:'Orbitron','Space Grotesk',sans-serif;
+  --font-body:'Space Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{
   background-color:#070812;
-  background-image:linear-gradient(rgba(7,8,18,.78),rgba(7,8,18,.84)),url(nebula.jpg);
-  background-position:center;background-size:cover;background-attachment:fixed;
-  color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background-image:linear-gradient(180deg,#0A0C1E 0%,#070812 42%,#070812 100%);
+  color:var(--text);font:14px/1.45 var(--font-body);
   padding:0 18px 24px;position:relative;
 }
+/* Nebula wash: a fixed layer behind everything, drifting almost imperceptibly. */
+.nebula{position:fixed;inset:-3%;z-index:0;pointer-events:none;opacity:.5;
+  background:linear-gradient(rgba(7,8,18,.5),rgba(7,8,18,.62)),url(nebula.jpg) center/cover;
+  animation:drift 90s ease-in-out infinite alternate;animation-delay:-30s}
+@keyframes drift{from{transform:translate3d(0,0,0) scale(1.02)}to{transform:translate3d(-16px,12px,0) scale(1.06)}}
 #stars{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 header,section.hero,p.method,.controls,.summary,main{position:relative;z-index:1}
-header{display:flex;align-items:baseline;gap:16px;height:64px;border-bottom:1px solid var(--border)}
-.brand{font-size:20px;font-weight:800;letter-spacing:.06em;color:var(--accent);text-shadow:0 0 16px rgba(85,214,190,.65),0 0 42px rgba(85,214,190,.3)}
-.brand::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:9px;background:radial-gradient(circle at 35% 30%,#B8FFF1,#55D6BE 55%,#1E7A6A);box-shadow:0 0 12px rgba(85,214,190,.9),0 0 0 3px rgba(139,124,255,.25)}
+header{display:flex;align-items:center;gap:16px;height:64px;border-bottom:1px solid var(--border)}
+.brand{display:flex;align-items:center;gap:11px;font-family:var(--font-display);font-size:19px;font-weight:800;letter-spacing:.13em;color:var(--accent);text-shadow:0 0 16px rgba(85,214,190,.65),0 0 42px rgba(85,214,190,.3)}
+/* Radar dial: a little scope with a rotating sweep beam, next to the wordmark. */
+.dial{position:relative;width:26px;height:26px;flex:none;border-radius:50%;overflow:hidden;
+  border:1px solid rgba(85,214,190,.7);
+  background:radial-gradient(circle,rgba(85,214,190,.3) 0 1px,transparent 1.5px),radial-gradient(circle,transparent 0 8px,rgba(139,124,255,.55) 8px 9px,transparent 9.5px);
+  box-shadow:0 0 12px rgba(85,214,190,.5),inset 0 0 8px rgba(85,214,190,.25)}
+.dial .beam{position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 0deg,rgba(85,214,190,.85),rgba(85,214,190,.18) 60deg,transparent 95deg);
+  animation:sweep 5s linear infinite;animation-delay:-2s}
+.dial::after{content:"";position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;top:6px;left:16px;box-shadow:0 0 6px #fff}
+@keyframes sweep{to{transform:rotate(360deg)}}
 .meta{color:var(--muted);font-size:13px}
 /* Hero strip: the top 3 protocols as ringed planets over the hero sky. */
 .hero{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;padding:12px 16px;margin:12px 0 0;border:1px solid var(--border);border-radius:12px;background:url(hero-bg.jpg) center 28%/cover;overflow:hidden;position:relative}
 .hero::after{content:"";position:absolute;inset:0;background:rgba(7,8,18,.42);pointer-events:none}
 .orb{position:relative;z-index:1;display:flex;align-items:center;gap:14px;min-width:0}
-.orb .ring{width:56px;height:56px;flex:none;border-radius:50%;border:1px solid rgba(139,124,255,.85);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:var(--accent);background:radial-gradient(circle at 35% 30%,rgba(85,214,190,.3),rgba(7,8,18,.65) 72%);box-shadow:0 0 18px rgba(139,124,255,.45),inset 0 0 12px rgba(85,214,190,.25);position:relative}
+.orb .ring{width:56px;height:56px;flex:none;border-radius:50%;border:1px solid rgba(139,124,255,.85);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:800;font-size:14px;color:var(--accent);background:radial-gradient(circle at 35% 30%,rgba(85,214,190,.3),rgba(7,8,18,.65) 72%);box-shadow:0 0 18px rgba(139,124,255,.45),inset 0 0 12px rgba(85,214,190,.25);position:relative}
 .orb .ring::before{content:"";position:absolute;inset:-8px;border-radius:50%;border:1px solid rgba(139,124,255,.4);transform:rotate(-18deg) scaleY(.42)}
-.orb .ring::after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:#fff;top:1px;right:8px;box-shadow:0 0 8px #fff}
-.orb .val{font-size:27px;font-weight:800;line-height:1.1;color:#fff;text-shadow:0 0 18px rgba(85,214,190,.85),0 0 42px rgba(85,214,190,.4);font-variant-numeric:tabular-nums;white-space:nowrap}
+.orb .moon{position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 8px #fff,0 0 3px #fff;animation:orbit 9s linear infinite}
+@keyframes orbit{from{transform:rotate(0deg) translateX(34px)}to{transform:rotate(360deg) translateX(34px)}}
+.orb .val{font-family:var(--font-display);font-size:26px;font-weight:800;letter-spacing:.02em;line-height:1.15;color:#fff;text-shadow:0 0 18px rgba(85,214,190,.85),0 0 42px rgba(85,214,190,.4);font-variant-numeric:tabular-nums;white-space:nowrap;animation:glowPulse 3.2s ease-in-out infinite}
+@keyframes glowPulse{0%,100%{text-shadow:0 0 14px rgba(85,214,190,.55),0 0 34px rgba(85,214,190,.28)}50%{text-shadow:0 0 28px rgba(85,214,190,.95),0 0 64px rgba(85,214,190,.5)}}
 .orb .nm{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .orb .cat{font-size:11.5px;color:#C7D0E0;white-space:nowrap}
 .method{color:var(--muted);font-size:12.5px;margin:10px 0 12px;max-width:1200px}
 .controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .controls label{color:var(--muted);font-size:12.5px;display:flex;gap:6px;align-items:center}
-select,input[type=search]{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font:inherit}
+select,input[type=search]{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font:inherit;transition:border-color .18s ease,box-shadow .18s ease}
+select:focus,input[type=search]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 10px rgba(85,214,190,.35)}
 input[type=search]{width:220px}
 .tabs{display:flex;gap:6px;margin-left:auto}
-.tabs button{background:var(--surface2);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+.tabs button{background:var(--surface2);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer;transition:background-color .18s ease,color .18s ease,box-shadow .18s ease}
+.tabs button:hover{color:var(--text);border-color:var(--accent)}
 .tabs button.on{background:var(--accent);color:#08231D;border-color:var(--accent);font-weight:700;box-shadow:0 0 14px rgba(85,214,190,.45)}
 .summary{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px}
-.summary h3{margin:0 0 8px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.summary h3{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .summary .panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;box-shadow:0 0 24px rgba(139,124,255,.08)}
 .bar{display:grid;grid-template-columns:170px 1fr 64px;gap:8px;align-items:center;font-size:12px;margin:5px 0}
 .bar .track{height:10px;background:rgba(7,8,18,.7);border-radius:5px;overflow:hidden}
-.bar .fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--violet));border-radius:5px}
+.bar .fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--violet));border-radius:5px;transform-origin:left;animation:growX .9s cubic-bezier(.2,.7,.3,1) both}
+@keyframes growX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .bar .val{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 .hist{display:flex;align-items:flex-end;gap:2px;height:74px}
-.hist .col{flex:1;background:linear-gradient(180deg,var(--violet),var(--accent));opacity:.75;border-radius:2px 2px 0 0;min-height:2px}
+.hist .col{flex:1;background:linear-gradient(180deg,var(--violet),var(--accent));opacity:.75;border-radius:2px 2px 0 0;min-height:2px;transform-origin:bottom;animation:growY .9s cubic-bezier(.2,.7,.3,1) both}
+@keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .hist .col.sel{background:var(--neg);opacity:1}
 .histlab{font-size:11px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between}
 main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .tablewrap{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:auto;max-height:640px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}
-thead th{position:sticky;top:0;background:var(--surface2);color:var(--muted);font-size:12px;text-align:left;padding:8px 7px;border-bottom:1px solid var(--border);cursor:pointer;white-space:nowrap;z-index:1}
+thead th{position:sticky;top:0;background:var(--surface2);color:var(--muted);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;text-align:left;padding:8px 7px;border-bottom:1px solid var(--border);cursor:pointer;white-space:nowrap;z-index:1}
 tbody td{padding:6px 7px;border-bottom:1px solid var(--border);white-space:nowrap}
-tbody tr{cursor:pointer}
+tbody tr{cursor:pointer;transition:background-color .18s ease}
 tbody tr:hover{background:rgba(139,124,255,.12)}
 tbody tr.sel{background:rgba(139,124,255,.14);box-shadow:inset 3px 0 0 var(--accent)}
 td.num,th.num{text-align:right}
@@ -64,15 +88,20 @@ td.pos{color:var(--pos)} td.neg{color:var(--neg)}
 .count{color:var(--muted);font-size:12px;margin:8px 10px}
 #detail{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 16px;position:sticky;top:0;box-shadow:0 0 24px rgba(139,124,255,.08)}
 #detail::before{content:"";display:block;height:72px;margin:-14px -16px 12px;background:url(planet.jpg) center 30%/cover;border-radius:8px 8px 0 0;box-shadow:inset 0 -28px 24px -18px rgba(7,8,18,.95)}
-#detail h2{margin:0 0 2px;font-size:17px}
+#detail h2{margin:0 0 2px;font-family:var(--font-display);font-size:16px;font-weight:700;letter-spacing:.03em}
 #detail .sub{color:var(--muted);font-size:12.5px;margin:0 0 10px}
-#detail .big{font-size:26px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;text-shadow:0 0 16px rgba(85,214,190,.55)}
+#detail .big{font-family:var(--font-display);font-size:25px;font-weight:800;letter-spacing:.02em;color:var(--accent);font-variant-numeric:tabular-nums;text-shadow:0 0 16px rgba(85,214,190,.55);animation:glowPulse 3.2s ease-in-out infinite;animation-delay:-.7s}
 #detail .biglab{color:var(--muted);font-size:12px;margin-bottom:10px}
-#detail h4{margin:14px 0 6px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+#detail h4{margin:14px 0 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 #detail .model{font-size:13px}
 #detail .model div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--border);font-variant-numeric:tabular-nums}
 #detail .model div span:last-child{color:var(--text)}
 #detail ol{margin:0;padding-left:20px;font-size:13px}
 #detail ol li{margin-bottom:7px}
 #detail .note{font-size:12px;color:var(--muted);margin-top:10px}
+/* Still mode (?still=1 in the URL): every animation is paused at a chosen phase
+   (via its negative delay) so a screenshot always catches the same good frame,
+   and the grow-ins render at their final size instead of mid-flight. */
+.still *{animation-play-state:paused !important}
+.still .bar .fill,.still .hist .col{animation:none !important}
 @media (max-width:1000px){main{grid-template-columns:1fr}.summary{grid-template-columns:1fr}.hero{grid-template-columns:1fr}}

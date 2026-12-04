@@ -5,7 +5,9 @@ const R = window.RADAR;
 const $ = (id) => document.getElementById(id);
 
 // Deep-space starfield: a fixed canvas behind the page, drawn once from a fixed seed
-// (mulberry32) so every render looks identical. Cheap: plain circles, a few cross flares.
+// (mulberry32) at a FIXED animation time (T = 3.0s), so every render looks identical:
+// each star's brightness is its twinkle phase at that moment, and one shooting star is
+// caught mid-flight at a fixed spot. Cheap: plain circles, a few cross flares.
 function drawStars() {
   const cv = $('stars');
   if (!cv || !cv.getContext) return;
@@ -18,8 +20,11 @@ function drawStars() {
   let s = 20261204;
   const rnd = () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const tints = ['255,255,255', '255,255,255', '184,255,241', '196,182,255', '255,255,255'];
+  const T = 3.0; // the frozen animation time: twinkle phase + shooting-star frame
   for (let i = 0; i < 190; i++) {
-    const x = rnd() * innerWidth, y = rnd() * innerHeight, r = 0.4 + rnd() * 1.3, a = 0.25 + rnd() * 0.7;
+    const x = rnd() * innerWidth, y = rnd() * innerHeight, r = 0.4 + rnd() * 1.3;
+    const base = 0.25 + rnd() * 0.7, phase = rnd() * 6.2832;
+    const a = Math.max(0.08, Math.min(0.95, base * (0.55 + 0.45 * Math.sin(phase + T * 1.4))));
     ctx.beginPath();
     ctx.fillStyle = 'rgba(' + tints[(rnd() * tints.length) | 0] + ',' + a.toFixed(2) + ')';
     ctx.arc(x, y, r, 0, 6.2832);
@@ -30,6 +35,20 @@ function drawStars() {
       ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5); ctx.stroke();
     }
   }
+  // One shooting star, frozen mid-flight in the header's empty sky (top right, where
+  // no panel covers the canvas): a shallow streak, head bright, tail fading.
+  const hx = innerWidth * 0.90, hy = innerHeight * 0.045, tx = hx - 170, ty = hy + 45;
+  const grad = ctx.createLinearGradient(hx, hy, tx, ty);
+  grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+  grad.addColorStop(0.3, 'rgba(184,255,241,0.65)');
+  grad.addColorStop(1, 'rgba(184,255,241,0)');
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.beginPath();
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.arc(hx, hy, 2.4, 0, 6.2832);
+  ctx.fill();
 }
 const params = new URLSearchParams(location.search);
 let view = params.get('view') || 'board';
@@ -174,11 +193,15 @@ function renderSummary() {
 }
 // Hero strip: the top 3 protocols by implied value as ringed planets, each with its
 // glowing value. The numbers come from the same ranked rows as the table, unchanged.
+// Each planet's moon orbits on a 9s loop; the negative delays park the three moons at
+// 0, 120 and 240 degrees, clear of the rank text. The value glows pulse in turn.
 function renderHero() {
   const top = [...R.rows].sort((a, b) => b.implied_value_usd - a.implied_value_usd).slice(0, 3);
-  $('hero').innerHTML = top.map((r) => '<div class="orb"><div class="ring">#' + r.rank + '</div><div><div class="val">' + money(r.implied_value_usd) + '</div><div class="nm">' + esc(r.name) + '</div><div class="cat">' + esc(r.category || '—') + ' · ' + esc((r.chains || [])[0] || '—') + '</div></div></div>').join('');
+  $('hero').innerHTML = top.map((r, i) => '<div class="orb"><div class="ring">#' + r.rank + '<span class="moon" style="animation-delay:-' + (i * 3) + 's"></span></div><div><div class="val" style="animation-delay:-' + (i * 1.1).toFixed(1) + 's">' + money(r.implied_value_usd) + '</div><div class="nm">' + esc(r.name) + '</div><div class="cat">' + esc(r.category || '—') + ' · ' + esc((r.chains || [])[0] || '—') + '</div></div></div>').join('');
 }
 function init() {
+  // Still mode (?still=1): freeze every CSS animation at its chosen phase for screenshots.
+  if (params.has('still')) document.documentElement.classList.add('still');
   drawStars();
   window.addEventListener('resize', drawStars);
   renderHero();
